@@ -207,6 +207,18 @@
     show();
   });
 
+  // Fields that only matter for one choice: <div data-when="be_mode=pips|rr"> shows while the form's
+  // be_mode select has one of those values
+  document.querySelectorAll("[data-when]").forEach((el) => {
+    const form = el.closest("form");
+    const [name, vals] = el.dataset.when.split("=");
+    const ctl = form && form.querySelector(`[name="${name}"]`);
+    if (!ctl) return;
+    const sync = () => { el.hidden = !vals.split("|").includes(ctl.value); };
+    ctl.addEventListener("change", sync);
+    sync();
+  });
+
   // Search box over a long chat list: <input data-filter=".row"> hides rows whose data-text doesn't match
   document.querySelectorAll("input[data-filter]").forEach((box) => {
     const rows = () => document.querySelectorAll(box.dataset.filter);

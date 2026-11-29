@@ -210,6 +210,20 @@ def events_for_account(s, account: Account, limit: int = 50) -> list[Event]:
 
 # ------------------------------------------------------------ private VIP groups
 
+def customers_without_groups(s) -> list[User]:
+    """Customers with an MT5 account who get no signal group at all: no VIP group (open, given or in their
+    own Telegram) and no channel of their own. Their accounts copy nothing."""
+    out = []
+    for u in s.scalars(select(User).join(Account).where(Account.removed.is_(False)).distinct()):
+        if vip_keys(s, u):
+            continue
+        own = s.scalar(select(func.count()).select_from(Source).where(
+            Source.kind == "channel", Source.owner_user_id == u.id, Source.active.is_(True))) or 0
+        if not own:
+            out.append(u)
+    return out
+
+
 def vip_keys(s, user: User | None) -> set[str]:
     """The VIP groups (chat ids) this customer gets: open to everyone, turned on for them by an admin,
     or a group they're in on their own Telegram."""

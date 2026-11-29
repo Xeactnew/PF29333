@@ -350,3 +350,99 @@ def test_state_survives_restart(rig, tmp_path):
     clock.t += 1
     w2.step()
     assert w2.state["signals"]["1"]["layers"][0]["state"] == "open"
+
+
+def test_ignore_only_the_groups_breakevens(rig):
+    """Tester feedback: follow the group's closes and stops, but let trades run when it says risk free."""
+    mt5, api, w, clock = rig
+    api.settings.update(follow_group_be=False, breakeven_at_tp1=False)
+    mt5.move(4036)
+    api.push("signal", signal=SIG)
+    w.step()
+    api.push("update", update={"signal_id": 1, "kind": "breakeven", "value": None, "be_lock_pips": 15})
+    api.push("update", update={"signal_id": 1, "kind": "sl_move", "value": 4040, "sl_move_as_be": True})
+    w.step()
+    assert all(p.sl == 4027 for p in mt5.positions.values())         # stop left where it was
+    assert any("risk free / breakeven, stop left" in n for n in w.notes)
+    api.push("update", update={"signal_id": 1, "kind": "sl_move", "value": 4029})
+    w.step()
+    assert all(p.sl == 4029 for p in mt5.positions.values())         # a normal stop move still applies
+    api.push("update", update={"signal_id": 1, "kind": "close", "value": None})
+    w.step()
+    assert not mt5.positions
+
+
+def test_own_breakeven_after_pips(rig):
+    """Tester feedback: "make it BE when I like, e.g. 60 pips"."""
+    mt5, api, w, clock = rig
+    api.settings.update(be_mode="pips", be_pips=60, be_offset_pips=1, tp_target="tp3")
+    mt5.move(4036)
+    api.push("signal", signal=SIG)
+    w.step()
+    entry = next(iter(mt5.positions.values())).price_open
+    move(rig, entry + 5.9)
+    assert all(p.sl == 4027 for p in mt5.positions.values())
+    move(rig, entry + 6.1)
+    assert all(abs(p.sl - (entry + 0.1)) < 1e-6 for p in mt5.positions.values())
+    move(rig, entry + 0.05)                                           # comes back: out at entry + 1 pip
+    assert not mt5.positions
+
+
+def test_take_profit_at_risk_reward_and_off(rig):
+    mt5, api, w, clock = rig
+    api.settings.update(tp_target="rr", tp_rr=2, layers=1)
+    mt5.move(4036)
+    api.push("signal", signal=SIG)                                    # stop 4027
+    w.step()
+    move(rig, 4036)                                                   # next pass: target from the real fill
+    p = next(iter(mt5.positions.values()))
+    assert abs(p.tp - tl.rr_price("buy", p.price_open, 4027, 2)) < 1e-6
+    api.push("update", update={"signal_id": 1, "kind": "levels", "value": 4030, "tps": []})
+    w.step()                                                          # the stop moved: so does the 1:2 target
+    p = next(iter(mt5.positions.values()))
+    assert abs(p.tp - tl.rr_price("buy", p.price_open, 4030, 2)) < 1e-6
+    mt5.positions.clear()
+    api.settings.update(tp_target="none")
+    api.push("signal", signal={**SIG, "id": 2})
+    w.step()
+    assert all(x.tp == 0 for x in mt5.positions.values())
+
+
+def test_breakeven_at_tp2_and_at_risk_reward(rig):
+    mt5, api, w, clock = rig
+    api.settings.update(be_mode="tp2", tp_target="tp3", layers=1)
+    mt5.move(4036)
+    api.push("signal", signal=SIG)
+    w.step()
+    move(rig, 4047.5)                                                 # TP1: not yet
+    assert all(p.sl == 4027 for p in mt5.positions.values())
+    move(rig, 4057.5)                                                 # TP2: stop to entry
+    assert all(p.sl >= p.price_open for p in mt5.positions.values())
+    mt5.positions.clear()
+    api.settings.update(be_mode="rr", be_rr=1)
+    move(rig, 4036)
+    api.push("signal", signal={**SIG, "id": 2})
+    w.step()
+    p = next(iter(mt5.positions.values()))
+    risk = p.price_open - 4027
+    move(rig, p.price_open + risk - 0.2)
+    assert next(iter(mt5.positions.values())).sl == 4027
+    move(rig, p.price_open + risk + 0.1)                              # 1:1 reached
+    assert next(iter(mt5.positions.values())).sl >= p.price_open
+
+
+def test_each_group_has_its_own_breakeven_and_take_profit(rig):
+    mt5, api, w, clock = rig
+    api.settings.update(be_mode="tp1", tp_target="tp1", layers=1, one_trade_per_idea=False,
+                        groups={"-100": {"be_mode": "off", "tp_target": "tp3", "tp_set": True}})
+    mt5.move(4036)
+    api.push("signal", signal={**SIG, "group": "-100", "rule": {"tp_target": "tp1"}})   # theirs beats optimised
+    w.step()
+    p = next(iter(mt5.positions.values()))
+    assert p.tp == 4067
+    move(rig, 4047.5)                                                 # TP1 passes: this group never goes to BE
+    assert next(iter(mt5.positions.values())).sl == 4027
+    api.push("signal", signal={**SIG, "id": 2, "group": "-200", "entry_low": 4032, "entry_high": 4038,
+                               "sl": 4026})                          # another group: the account's TP1 + BE
+    move(rig, 4036)
+    assert {x.tp for x in mt5.positions.values()} == {4067, 4047}

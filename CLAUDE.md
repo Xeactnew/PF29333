@@ -18,7 +18,8 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
   `wait_for_zone` (KD: a quick "BUY GOLD!" waits for the zone he posts next). Both come from the replay in
   `tools/backtest/` (README has the findings). A group with tp_target / wait_for_zone shows customers
   "✦ Optimised copying" (on by default; per account per group `groups[key].optimised = False` turns it off).
-  Optimised TP wins over a customer's own group TP; their own size/layers still apply.
+  Optimised TP applies until a customer picks their own TP for that group (`groups[key].tp_set`, 1.3.37);
+  their own size/layers always apply.
 - "Optimise this group" (plan feature `group_optimise`, Extreme only; others see it locked) stores a request
   in setting `optimise_requests` and pings the admin bot. Answer in Admin → Telegram → Optimisation
   requests (not possible + note), or optimise it by replaying it and adding house rules for that chat.
@@ -67,6 +68,18 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
   `tg_phone_form` / `tg_code_form`. A 2-step password or a mistyped code no longer restarts the login.
 - **Servers full (1.3.36):** `scheduler.capacity_text` warns at ≥80% used or ≤ the free-slot setting, "full" when
   none free / accounts waiting, with how to add a VPS. A VPS at ≥90% RAM (`services.RAM_FULL`) takes no new accounts.
+- **Tester feedback (1.3.37, WhatsApp "BOT CHAT"):** `follow_group_be` (off = ignore only the group's "risk free /
+  breakeven / move SL as BE", still follow closes and stop moves).
+- **Breakeven and take profit per account AND per group (1.3.37, owner):** `be_mode` tp1/tp2/tp3/pips/rr/off
+  (+ `be_pips`, `be_rr`; `breakeven_at_tp1` is kept in step: True = any breakeven, old False → off) and
+  `tp_target` spread/tp1/tp2/tp3/last/partials/rr/none (+ `tp_rr`). Shared form macro `_macros.tp_be_fields`
+  (group form has "Same as my account"; `data-when` shows the pips / R:R boxes). Per group they live in
+  `settings.groups[key]` (`plans.GROUP_PLAN_KEYS`, no "own" needed). Worker: `rec["be"]` (`be_plan`),
+  `be_by_profit` (pips / R:R per order from its own entry and `rec["risk_sl"]`), TP2/TP3 breakeven by price,
+  R:R targets from each order's real fill (`sync_rr_targets`, `trade_logic.rr_price`), and they move with a new
+  group stop. Plan gating: `breakeven` feature (off → be_mode off), `tp_control` for TP choices. Admin bot warns
+  daily about customers who get no signal groups at all (`services.customers_without_groups`); their group
+  deck says so too. Testers: laibarahmed (acc 6), Saiieem (5), Dills728, aminxh570, fayzaan (7, wrong login).
 - Add-account / login forms: Broker → Server dropdowns (`brokers.choices` + `_macros.server_picker`),
   "isn't listed" opens a typed box; without JavaScript only the typed box shows.
 - **Plain words for customers** (owner: "easy enough for a 10 year old"): say "signal" not "call", "Ready" not
@@ -119,7 +132,7 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
 - `update_vps.ps1` / `setup_vps.ps1`: install/update on Windows (robocopy; keeps data, accounts, logs, signals, mt5-base).
 
 ## Working on it
-- Tests: `python -m pytest -q` (all must pass; currently 212). Worker tests use `tests/fake_mt5.py`.
+- Tests: `python -m pytest -q` (all must pass; currently 221). Worker tests use `tests/fake_mt5.py`.
 - Before packaging: `python tools/build_assets.py [path-to-esbuild]` (needs esbuild; icons need Chrome + playwright).
 - Version lives in three places: `server/system.py`, `node/worker.py`, `node/node_agent.py` (`VERSION = "x.y.z"`).
 - Release: push to `main`, then the owner uses **Update from GitHub** (Admin → System → Check for updates →

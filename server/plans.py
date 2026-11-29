@@ -72,12 +72,17 @@ DEFAULT_ACCOUNT_SETTINGS = {
     "max_lot": 1.0,               # safety cap per order
     "max_open_lots": 0.0,         # most lots open + pending + waiting at once on the account; 0 = no cap
     "layers": 1,
-    "tp_target": "spread",        # spread / tp1 / tp2 / tp3 / last
-    "breakeven_at_tp1": True,
+    "tp_target": "spread",        # spread / tp1 / tp2 / tp3 / last / partials / rr (risk:reward) / none
+    "tp_rr": 2.0,                 # with tp_target "rr": take profit at this many times the risk (entry to stop)
+    "be_mode": "tp1",             # when the stop goes to entry: tp1 / tp2 / tp3 / pips / rr / off
+    "be_pips": 60.0,              # with be_mode "pips": once a trade is this many pips in profit
+    "be_rr": 1.0,                 # with be_mode "rr": once a trade is this many times its risk in profit
+    "breakeven_at_tp1": True,     # kept in step with be_mode (True = any breakeven), for older settings
     "be_offset_pips": 1.0,
     "cancel_pending_after_tp1": True,
     "cancel_pending_on_be": True,
     "follow_updates": True,       # act on channel "close / BE / SL hit" messages
+    "follow_group_be": True,      # ... including "risk free / breakeven / move SL to <price>"; off = keep the stop
     "require_sl": True,           # signals without a stop loss wait (30 min) for the group to post one
     "instant_entry": True,        # "BUY NOW" calls enter straight away with a temporary stop
     "default_sl_pips": 50.0,      # that temporary stop, or the stop used when require_sl is off
@@ -124,7 +129,8 @@ DEFAULT_ACCOUNT_SETTINGS = {
 }
 
 LOT_MODES = ("fixed", "risk_percent", "risk_amount")
-TP_TARGETS = ("spread", "tp1", "tp2", "tp3", "last", "partials")
+TP_TARGETS = ("spread", "tp1", "tp2", "tp3", "last", "partials", "rr", "none")
+BE_MODES = ("tp1", "tp2", "tp3", "pips", "rr", "off")
 HEDGING = ("off", "close_old", "skip_new")
 DIRECTIONS = ("both", "buy", "sell")
 
@@ -165,13 +171,21 @@ def clean_settings(raw: dict) -> dict:
     d["max_open_lots"] = round(_num(raw.get("max_open_lots"), d["max_open_lots"], 0, 1000), 2)
     d["layers"] = _num(raw.get("layers"), d["layers"], 1, 20, int)
     d["tp_target"] = raw.get("tp_target") if raw.get("tp_target") in TP_TARGETS else d["tp_target"]
-    for b in ("breakeven_at_tp1", "cancel_pending_after_tp1", "cancel_pending_on_be", "follow_updates", "require_sl", "instant_entry",
+    for b in ("breakeven_at_tp1", "cancel_pending_after_tp1", "cancel_pending_on_be", "follow_updates", "follow_group_be", "require_sl", "instant_entry",
               "smart_entry", "close_on_limit", "news_protection", "news_close_trades",
               "skip_if_tp1_passed", "one_trade_per_idea", "require_tp", "close_worst_entry",
               "move_entries_on_edit", "tp1_from_bars", "check_worst_case"):
         if b in raw:
             d[b] = raw[b] in (True, "1", "on", "true", 1)
     d["be_offset_pips"] = _num(raw.get("be_offset_pips"), d["be_offset_pips"], 0, 100)
+    d["tp_rr"] = round(_num(raw.get("tp_rr"), d["tp_rr"], 0.1, 50), 2)
+    d["be_pips"] = _num(raw.get("be_pips"), d["be_pips"], 1, 5000)
+    d["be_rr"] = round(_num(raw.get("be_rr"), d["be_rr"], 0.1, 50), 2)
+    if raw.get("be_mode") in BE_MODES:
+        d["be_mode"] = raw["be_mode"]
+    elif "breakeven_at_tp1" in raw:                   # settings saved before 1.3.37
+        d["be_mode"] = "tp1" if d["breakeven_at_tp1"] else "off"
+    d["breakeven_at_tp1"] = d["be_mode"] != "off"
     d["default_sl_pips"] = _num(raw.get("default_sl_pips"), d["default_sl_pips"], 5, 2000)
     d["smart_distance_pips"] = _num(raw.get("smart_distance_pips"), d["smart_distance_pips"], 1, 1000)
     d["entry_expiry_min"] = _num(raw.get("entry_expiry_min"), d["entry_expiry_min"], 1, 7 * 24 * 60, int)
@@ -221,6 +235,7 @@ def clean_partials(raw) -> str:
 
 
 GROUP_KEYS = ("lot_mode", "fixed_lot", "risk_percent", "risk_amount", "layers", "tp_target")
+GROUP_PLAN_KEYS = ("tp_target", "tp_rr", "be_mode", "be_pips", "be_rr", "tp_set")   # per group, even without own size
 
 
 def clean_groups(raw) -> dict:
@@ -246,7 +261,18 @@ def clean_groups(raw) -> dict:
             c["risk_percent"] = _num(g.get("risk_percent"), 1.0, 0.01, 20)
             c["risk_amount"] = _num(g.get("risk_amount"), 10.0, 0.01, 1_000_000)
             c["layers"] = _num(g.get("layers"), 1, 1, 20, int)
-            c["tp_target"] = g.get("tp_target") if g.get("tp_target") in TP_TARGETS else "spread"
+        # this group's own take profit and breakeven ("" = same as the account)
+        # (before 1.3.37 "own" size always saved tp_target "spread" as a default, not a choice: not a choice now)
+        if g.get("tp_target") in TP_TARGETS and (g.get("tp_set") or not g.get("own") or g["tp_target"] != "spread"):
+            c["tp_target"], c["tp_set"] = g["tp_target"], True
+            if g["tp_target"] == "rr":
+                c["tp_rr"] = round(_num(g.get("tp_rr"), 2.0, 0.1, 50), 2)
+        if g.get("be_mode") in BE_MODES:
+            c["be_mode"] = g["be_mode"]
+            if g["be_mode"] == "pips":
+                c["be_pips"] = _num(g.get("be_pips"), 60.0, 1, 5000)
+            if g["be_mode"] == "rr":
+                c["be_rr"] = round(_num(g.get("be_rr"), 1.0, 0.1, 50), 2)
         if c:
             out[str(sid)] = c
     return out
@@ -262,6 +288,7 @@ def effective_settings(settings: dict, plan_features: dict) -> dict:
     d["layers"] = max(1, min(d["layers"], int(f("max_layers") or 1)))
     if not f("breakeven"):
         d["breakeven_at_tp1"] = False
+        d["be_mode"] = "off"
     if not f("daily_limits"):
         for k in ("daily_loss_limit", "daily_loss_pct", "daily_profit_limit", "daily_profit_pct"):
             d[k] = 0.0
@@ -288,6 +315,8 @@ def effective_settings(settings: dict, plan_features: dict) -> dict:
             g["lot_mode"] = "fixed"
         if not f("tp_control") and "tp_target" in g:
             g["tp_target"] = "spread"
+        if not f("breakeven") and "be_mode" in g:
+            g["be_mode"] = "off"
     return d
 
 
@@ -298,7 +327,7 @@ def locked_keys(plan_features: dict) -> set[str]:
     if not f("risk_modes"):
         locked |= {"risk_percent", "risk_amount", "lot_mode"}
     if not f("breakeven"):
-        locked |= {"breakeven_at_tp1", "be_offset_pips"}
+        locked |= {"breakeven_at_tp1", "be_offset_pips", "be_mode", "be_pips", "be_rr"}
     if not f("daily_limits"):
         locked |= {"daily_loss_limit", "daily_loss_pct", "daily_profit_limit", "daily_profit_pct", "close_on_limit",
                    "max_total_loss", "max_total_loss_pct", "start_balance", "limit_buffer_pct", "check_worst_case"}

@@ -126,3 +126,31 @@
   <form method="post" action="{{ cancel_action }}">{{ csrf_field(csrf) }}<button class="btn small" type="submit">Wrong number? Start again</button></form>
 </div>
 {%- endmacro %}
+
+{# Take profit and breakeven pickers: the account's defaults, or one group's own (inherit = "Same as my account"). #}
+{% set TP_LABELS = [("spread", "Spread the orders across TP1, TP2, TP3"), ("tp1", "Close everything at TP1"), ("tp2", "Close everything at TP2"), ("tp3", "Close everything at TP3"), ("last", "Close everything at the last TP"), ("partials", "Close a share of every trade at each TP"), ("rr", "At a risk:reward I choose"), ("none", "Off: no take profit (the group's close, the stop or me)")] %}
+{% set BE_LABELS = [("tp1", "When TP1 is hit"), ("tp2", "When TP2 is hit"), ("tp3", "When TP3 is hit"), ("pips", "After a number of pips in profit"), ("rr", "At a risk:reward I choose"), ("off", "Never (off)")] %}
+
+{% macro tp_be_fields(id, tp, tp_rr, be, be_pips, be_rr, locked, inherit=None) -%}
+<div class="fields tpbe">
+  <div class="field"><label for="{{ id }}-tp">Take profit</label>
+    <select id="{{ id }}-tp" name="tp_target" {{ 'disabled' if 'tp_target' in locked }}>
+      {% if inherit %}<option value="" {{ 'selected' if not tp }}>Same as my account ({{ (TP_LABELS|selectattr(0, 'equalto', inherit.tp_target)|first)[1]|lower }})</option>{% endif %}
+      {% for v, l in TP_LABELS %}<option value="{{ v }}" {{ 'selected' if tp == v }}>{{ l }}</option>{% endfor %}
+    </select></div>
+  <div class="field" data-when="tp_target=rr"><label for="{{ id }}-tprr">Take profit at 1 :</label>
+    <input id="{{ id }}-tprr" name="tp_rr" type="number" step="0.1" min="0.1" value="{{ tp_rr }}" {{ 'disabled' if 'tp_target' in locked }}>
+    <div class="hint">2 = twice what the trade risks (entry to stop loss). Worked out for each order.</div></div>
+  <div class="field"><label for="{{ id }}-be">Move the stop loss to breakeven</label>
+    <select id="{{ id }}-be" name="be_mode" {{ 'disabled' if 'be_mode' in locked }}>
+      {% if inherit %}<option value="" {{ 'selected' if not be }}>Same as my account ({{ (BE_LABELS|selectattr(0, 'equalto', inherit.be_mode)|first)[1]|lower }})</option>{% endif %}
+      {% for v, l in BE_LABELS %}<option value="{{ v }}" {{ 'selected' if be == v }}>{{ l }}</option>{% endfor %}
+    </select></div>
+  <div class="field" data-when="be_mode=pips"><label for="{{ id }}-bep">Breakeven after (pips in profit)</label>
+    <input id="{{ id }}-bep" name="be_pips" type="number" step="1" min="1" value="{{ be_pips }}" {{ 'disabled' if 'be_mode' in locked }}>
+    <div class="hint">60 pips = a $6 move in the gold price. Counted from each order's own entry.</div></div>
+  <div class="field" data-when="be_mode=rr"><label for="{{ id }}-berr">Breakeven at 1 :</label>
+    <input id="{{ id }}-berr" name="be_rr" type="number" step="0.1" min="0.1" value="{{ be_rr }}" {{ 'disabled' if 'be_mode' in locked }}>
+    <div class="hint">1 = once the trade is up as much as it risks.</div></div>
+</div>
+{%- endmacro %}

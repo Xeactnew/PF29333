@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trade_logic as tl  # noqa: E402
 
 MAGIC = 770077
-VERSION = "1.3.36"
+VERSION = "1.3.37"
 RECONNECT_AFTER = 120           # seconds MT5 may be off the broker before we log in again ourselves
 SL_WAIT_MIN = 30                # how long a signal without a stop loss waits for the group to post one
 FIRST_START_TIMEOUT = 300_000   # a brand-new MT5 copy compiles its examples and updates itself first
@@ -487,6 +487,7 @@ class Worker:
         return None
 
     GROUP_KEYS = ("lot_mode", "fixed_lot", "risk_percent", "risk_amount", "layers", "tp_target")
+    PLAN_KEYS = ("tp_target", "tp_rr", "be_mode", "be_pips", "be_rr")     # a group's own TP / breakeven
 
     def handle_signal(self, sig: dict):
         """A new signal: this group's own settings (if the customer set any) apply on top of the account's.
@@ -501,11 +502,12 @@ class Worker:
                 self.note(f"signal #{sig['id']} skipped: you paused {sig.get('source') or 'this group'}")
             return
         over = {k: v for k, v in g.items() if k in self.GROUP_KEYS} if g.get("own") else {}
+        over.update({k: v for k, v in g.items() if k in self.PLAN_KEYS and (k != "tp_target" or g.get("tp_set"))})
         expiry = g.get("entry_expiry_min") or sig.get("entry_expiry_min")
         if expiry:
             over["entry_expiry_min"] = expiry   # this group's entries live longer / shorter (customer, else house rule)
-        if rule.get("tp_target"):
-            over["tp_target"] = rule["tp_target"]      # optimised copying sets the targets; own size still applies
+        if rule.get("tp_target") and not g.get("tp_set"):
+            over["tp_target"] = rule["tp_target"]      # optimised copying sets the targets unless they chose their own
         if not over:
             return self._handle_signal(sig)
         base = self.settings
@@ -598,6 +600,7 @@ class Worker:
                 return self.note(f"signal #{sid} skipped: {worst}")
         rec = {"side": side, "order_type": sig.get("order_type", "market"), "sl": sl, "tps": tps, "temp_sl": temp_sl,
                "orig_sl": sig.get("sl"), "tp_target": s.get("tp_target", "spread"),
+               "tp_rr": float(s.get("tp_rr") or 2.0), "risk_sl": sl, "be": self.be_plan(s),
                "entry_low": lo, "entry_high": hi, "created": self.clock(), "created_srv": int(t.time),
                "tp1_done": False, "be_done": False,
                "expires": self.clock() + 60 * int(s.get("entry_expiry_min", 120)),
@@ -634,6 +637,12 @@ class Worker:
         """Each layer's take profit. Partials: every trade aims at the last TP the plan uses (none with a
         runner); the worker closes the shares at the TPs before."""
         tps, n = rec.get("tps") or [], len(rec["layers"])
+        target = rec.get("tp_target") or self.settings.get("tp_target", "spread")
+        if target == "none":
+            return [0.0] * n
+        if target == "rr":                      # each order's own entry + N times its own risk
+            sl = rec.get("risk_sl") or rec["sl"]
+            return [tl.rr_price(rec["side"], L["level"], sl, float(rec.get("tp_rr") or 2.0)) for L in rec["layers"]]
         P = rec.get("partials")
         if P:
             if not tps:
@@ -860,7 +869,8 @@ class Worker:
                 self.note(f"signal #{sid}: the group's stop {sl:g} is already passed, closing")
                 return self.close_signal(sid, rec, "price is past the group's stop loss")
             rec["sl"], rec["temp_sl"] = float(sl), False
-        if tps:
+            rec["risk_sl"] = float(sl)
+        if tps or (sl and rec.get("tp_target") == "rr"):   # a risk:reward target moves with the real stop
             rec["tps"] = [float(x) for x in tps]
             for L, tp in zip(rec["layers"], self.layer_tps_for(rec)):
                 L["tp"] = tp
@@ -871,12 +881,15 @@ class Worker:
                 return by_layer[int(comment.rsplit("-", 1)[1])]["tp"] or current
             except (IndexError, ValueError, KeyError):
                 return current
+        retarget = bool(tps) or (sl and rec.get("tp_target") == "rr")
         for p in self.our_positions(sid):
-            new_tp = layer_tp(p.comment or "", p.tp) if tps else p.tp
+            new_tp = layer_tp(p.comment or "", p.tp) if retarget else p.tp
+            if rec.get("tp_target") == "rr" and sl:
+                new_tp = tl.rr_price(rec["side"], p.price_open, rec["sl"], float(rec.get("tp_rr") or 2.0))
             if abs(p.sl - rec["sl"]) > 1e-6 or abs(p.tp - new_tp) > 1e-6:
                 self.modify_sltp(p, rec["sl"], new_tp)
         for o in self.our_orders(sid):
-            new_tp = layer_tp(o.comment or "", o.tp) if tps else o.tp
+            new_tp = layer_tp(o.comment or "", o.tp) if retarget else o.tp
             self.modify_order_sltp(o, rec["sl"], new_tp)
         self.note(f"signal #{sid}: group's levels set" + (f", stop {rec['sl']:g}" if sl else "")
                   + (f", targets {', '.join(f'{x:g}' for x in rec['tps'])}" if tps else ""))
@@ -917,6 +930,11 @@ class Worker:
             return self.note(f"signal #{sid}: the group said {what}, not applied because "
                              "\"Follow the group's updates\" is off for this account")
         kind, value = upd["kind"], upd.get("value")
+        if (kind == "breakeven" or (kind == "sl_move" and upd.get("sl_move_as_be"))) \
+                and not self.settings.get("follow_group_be", True) and not upd.get("force"):
+            self.save_state()
+            return self.note(f"signal #{sid}: the group said risk free / breakeven, stop left where it is "
+                             "(\"Also do it when the group says risk free\" is off)")
         if kind == "tp_hit":
             if not rec["tp1_done"]:
                 self.on_tp1(sid, rec, "the group posted TP hit")
@@ -1106,11 +1124,54 @@ class Worker:
             if k not in live:
                 del best[k]
 
+    def sync_rr_targets(self, sid: str, rec: dict) -> bool:
+        """A risk:reward target is worked out from where each trade actually filled (a market fill inside the
+        zone isn't the zone edge)."""
+        sl, rr, moved = rec.get("risk_sl") or rec["sl"], float(rec.get("tp_rr") or 2.0), False
+        for p in self.our_positions(sid):
+            want = tl.rr_price(self.side_of(p), p.price_open, sl, rr)
+            if abs((p.tp or 0) - want) > 0.05:
+                moved |= bool(self.modify_sltp(p, p.sl, want))
+        return moved
+
+    def be_plan(self, s: dict) -> dict:
+        """When this signal's trades go to breakeven: tp1 / tp2 / tp3 / pips / rr / off."""
+        mode = s.get("be_mode") or "tp1"
+        if mode == "tp1" and not s.get("breakeven_at_tp1", True):
+            mode = "off"                         # settings from before breakeven had a choice
+        return {"mode": mode, "pips": float(s.get("be_pips") or 60), "rr": float(s.get("be_rr") or 1)}
+
+    def be_of(self, rec: dict) -> dict:
+        return rec.get("be") or self.be_plan(self.settings)
+
+    def be_by_profit(self, sid: str, rec: dict, t) -> bool:
+        """Breakeven by profit ("pips" or "rr"): each trade's stop goes to its own entry (+ lock pips) once that
+        trade alone is far enough in profit. Never loosens a stop."""
+        be = self.be_of(rec)
+        lock = float(self.settings.get("be_offset_pips", 0) or 0) * tl.PIP
+        done = rec.setdefault("be_after_done", [])
+        risk_sl = rec.get("risk_sl") or rec["sl"]
+        moved = False
+        for p in self.our_positions(sid):
+            if str(p.ticket) in done:
+                continue
+            need = be["pips"] if be["mode"] == "pips" else be["rr"] * abs(p.price_open - risk_sl) / tl.PIP
+            side = self.side_of(p)
+            want = tl.be_after_stop(side, p.price_open, t.bid, t.ask, p.sl, need, lock)
+            if want is None:
+                continue
+            if self.modify_sl(p, want):
+                done.append(str(p.ticket))
+                moved = True
+                why = f"{need:g} pips up" if be["mode"] == "pips" else f"at 1:{be['rr']:g}"
+                self.note(f"signal #{sid}: {side} at {p.price_open:g} is {why}, stop moved to {want:g}")
+        return moved
+
     def on_tp1(self, sid: str, rec: dict, why: str):
         rec["tp1_done"] = True
         if self.settings.get("cancel_pending_after_tp1", True):
             self.cancel_entries(sid, rec, "TP1 reached")
-        if self.settings.get("breakeven_at_tp1", True):
+        if self.be_of(rec)["mode"] == "tp1":
             self.move_to_breakeven(sid, rec)
 
     def manage_signals(self):
@@ -1158,9 +1219,18 @@ class Worker:
                 changed = True
             if rec.get("partials"):
                 changed |= self.manage_partials(sid, rec, t)
-            elif rec["tp1_done"] and not rec["be_done"] and self.settings.get("breakeven_at_tp1", True) \
+            elif rec["tp1_done"] and not rec["be_done"] and self.be_of(rec)["mode"] == "tp1" \
                     and self.our_positions(sid):
                 self.move_to_breakeven(sid, rec)
+            if rec.get("tp_target") == "rr":
+                changed |= self.sync_rr_targets(sid, rec)
+            mode = self.be_of(rec)["mode"]
+            if mode in ("tp2", "tp3") and not rec["be_done"] and len(rec["tps"]) >= int(mode[2]) \
+                    and self.our_positions(sid) and self.tp_hit(rec, rec["tps"][int(mode[2]) - 1], t):
+                self.move_to_breakeven(sid, rec)
+                changed = True
+            elif mode in ("pips", "rr"):
+                changed |= self.be_by_profit(sid, rec, t)
             # waiting layers / expiry
             waiting = [L for L in rec["layers"] if L["state"] in ("new", "wait")]
             if waiting:

@@ -327,3 +327,61 @@ def test_a_topic_keeps_its_own_group_settings():
     from server.plans import clean_groups
     g = clean_groups({f"{KD}:5": {"paused": True}, "junk:key": {"paused": True}})
     assert list(g) == [f"{KD}:5"] and g[f"{KD}:5"]["paused"] is True
+
+
+# ------------------------------------------------------------ 1.3.37: feedback from the testers
+
+def test_admins_hear_about_customers_with_no_groups():
+    runtime.save(tg_vip_chats=[str(KD)])
+    uid, _ = _customer("lonely")
+    notify.take_all()
+    scheduler._alerts["no_groups"], scheduler._alerts["no_groups_at"] = set(), 0.0
+    scheduler.watch_tick()
+    msgs = [i["text"] for i in notify.take_all() if "get no signal groups" in i["text"]]
+    assert msgs and "lonely" in msgs[0] and "Everyone gets it" in msgs[0]
+    scheduler.watch_tick()
+    assert not [i for i in notify.take_all() if "get no signal groups" in i["text"]]     # not every tick
+    runtime.save(vip_open=[str(KD)])
+    with SessionLocal() as s:
+        assert "lonely" not in {u.username for u in services.customers_without_groups(s)}
+
+
+def test_own_breakeven_stop():
+    from node import trade_logic as tl
+    # buy at 3600, needs 60 pips ($6): at 3605.9 nothing, at 3606 stop to entry + lock
+    assert tl.be_after_stop("buy", 3600, 3605.9, 3606.1, 3590, 60, 0.1) is None
+    assert tl.be_after_stop("buy", 3600, 3606.0, 3606.2, 3590, 60, 0.1) == 3600.1
+    assert tl.be_after_stop("buy", 3600, 3606.0, 3606.2, 3600.5, 60, 0.1) is None    # never loosens
+    assert tl.be_after_stop("sell", 3600, 3593.8, 3594.0, 3610, 60, 0) == 3600
+    assert tl.be_after_stop("buy", 3600, 3700, 3701, 3590, 0, 0) is None                # off
+
+
+def test_breakeven_and_take_profit_choices_are_saved():
+    from server.plans import clean_settings, clean_groups, effective_settings
+    old = clean_settings({"breakeven_at_tp1": False})                 # saved before 1.3.37
+    assert old["be_mode"] == "off" and old["breakeven_at_tp1"] is False
+    s = clean_settings({"be_mode": "rr", "be_rr": "1.5", "tp_target": "rr", "tp_rr": "3", "breakeven_at_tp1": False})
+    assert (s["be_mode"], s["be_rr"], s["tp_target"], s["tp_rr"], s["breakeven_at_tp1"]) == ("rr", 1.5, "rr", 3, True)
+    assert clean_settings({"be_mode": "nonsense"})["be_mode"] == "tp1"
+    g = clean_groups({"-1": {"be_mode": "pips", "be_pips": "45", "tp_target": "tp2", "tp_set": True},
+                      "-2": {"own": True, "tp_target": "spread", "fixed_lot": 0.02},    # old default, not a choice
+                      "-3": {"tp_target": "", "be_mode": ""}})
+    assert g["-1"] == {"be_mode": "pips", "be_pips": 45.0, "tp_target": "tp2", "tp_set": True}
+    assert "tp_target" not in g["-2"] and "-3" not in g
+    eff = effective_settings({"be_mode": "pips", "groups": {"-1": {"be_mode": "rr"}}}, {"breakeven": False})
+    assert eff["be_mode"] == "off" and eff["groups"]["-1"]["be_mode"] == "off"
+
+
+def test_settings_page_has_the_new_choices(browser):
+    uid, aid = _customer("choosy", plan="pro")
+    browser.get("/login")
+    browser.post("/login", {"username": "choosy", "password": "password123"})
+    page = browser.get(f"/accounts/{aid}").text
+    assert "At a risk:reward I choose" in page and "When TP2 is hit" in page and 'data-when="be_mode=pips"' in page
+    r = browser.post(f"/accounts/{aid}/settings", {"be_mode": "pips", "be_pips": "60", "tp_target": "tp2",
+                                                   "tp_rr": "2", "be_rr": "1", "follow_updates": "on"})
+    assert r.status_code == 200
+    with SessionLocal() as s:
+        st = s.get(Account, aid).settings
+        assert (st["be_mode"], st["be_pips"], st["tp_target"]) == ("pips", 60.0, "tp2")
+    assert "BE after 60 pips" in browser.get(f"/accounts/{aid}").text

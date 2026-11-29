@@ -7,6 +7,30 @@ import re
 PIP = 0.1  # gold: 1 pip = 0.10
 
 
+def rr_price(side: str, entry: float, sl: float, rr: float) -> float:
+    """The price at rr times the risk (entry to stop) beyond the entry."""
+    risk = abs(entry - sl)
+    return round(entry + rr * risk if side == "buy" else entry - rr * risk, 2)
+
+
+def be_after_stop(side: str, entry: float, bid: float, ask: float, sl: float | None, need_pips: float,
+                  lock: float = 0.0) -> float | None:
+    """Own breakeven: the stop for a trade that is need_pips in profit (entry + lock), or None when it isn't
+    far enough yet, the stop is already that good, or the new stop wouldn't be valid at today's price."""
+    if need_pips <= 0:
+        return None
+    buy = side == "buy"
+    px = bid if buy else ask
+    if ((px - entry) if buy else (entry - px)) / PIP < need_pips:
+        return None
+    want = round(entry + lock if buy else entry - lock, 2)
+    if (want >= bid) if buy else (want <= ask):
+        want = round(entry, 2)
+    if sl and ((sl >= want) if buy else (sl <= want)):
+        return None
+    return want
+
+
 def layer_levels(side: str, lo: float, hi: float, n: int) -> list[float]:
     """Entry price for each layer. Buys fill from the top of the zone down,
     sells from the bottom up, so layer 1 is the first price touched."""

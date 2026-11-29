@@ -15,7 +15,8 @@ from .db import (Account, Deal, Event, NewsEvent, Node, Renewal, SessionLocal, S
 
 log = logging.getLogger("pf.scheduler")
 _alerts = {"capacity_at": 0.0, "capacity_waiting": -1, "offline": set(), "acc_err": set(), "silent": set(),
-           "node_warn": {}, "tg_down_since": None, "tg_alerted": False, "news_ok_at": time.time()}
+           "node_warn": {}, "tg_down_since": None, "tg_alerted": False, "news_ok_at": time.time(),
+           "no_groups": set(), "no_groups_at": 0.0}
 
 
 # ------------------------------------------------------------ capacity
@@ -257,6 +258,19 @@ def watch_tick(now: datetime | None = None) -> None:
     now = now or utcnow()
     from . import telegram_service as tg
     with SessionLocal() as s:
+        # customers whose accounts get no signal group at all (VIP groups are private)
+        try:
+            lonely = services.customers_without_groups(s) if runtime.vip_chats() else []
+            names = {u.username for u in lonely}
+            if names and (names - _alerts["no_groups"] or time.time() - _alerts["no_groups_at"] > 24 * 3600):
+                notify.send_admins(
+                    f"📭 {len(names)} customer(s) get no signal groups, so their accounts copy nothing: "
+                    f"{', '.join(sorted(names))}.\nVIP groups are private: tick \"Everyone gets it\" on the groups "
+                    "every customer should get (Admin → Telegram), or give groups to each customer on their page.")
+                _alerts["no_groups_at"] = time.time()
+            _alerts["no_groups"] = names
+        except Exception:  # noqa: BLE001
+            log.exception("no-groups check")
         # customer MT5 accounts that can't log in
         errs = list(s.scalars(select(Account).where(Account.conn_status == "error", Account.removed.is_(False),
                                                     Account.node_id.is_not(None))))

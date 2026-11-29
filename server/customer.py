@@ -484,9 +484,10 @@ async def account_group(account_id: int, key: str, request: Request, s=Depends(d
     else:
         groups[key] = {"paused": form.get("trading") != "on", "own": form.get("own") == "on",
                        "optimised": (groups.get(key) or {}).get("optimised", True),
+                       "tp_set": bool(form.get("tp_target")),
                        "entry_expiry_min": form.get("entry_expiry_min"),
                        **{k: form.get(k) for k in ("lot_mode", "fixed_lot", "risk_percent", "risk_amount",
-                                                   "layers", "tp_target")}}
+                                                   "layers", "tp_target", "tp_rr", "be_mode", "be_pips", "be_rr")}}
     settings["groups"] = groups
     acc.settings = clean_settings(settings)
     services.log(s, "group_settings", user.id, f"account {acc.login} group {key}", user.username, client_ip(request))

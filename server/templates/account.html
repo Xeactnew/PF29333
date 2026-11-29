@@ -142,11 +142,10 @@
             <div class="field"><label>Risk %</label><input name="risk_percent" type="number" step="0.1" min="0.01" value="{{ g.cfg.risk_percent or settings.risk_percent }}" {{ 'disabled' if 'risk_percent' in locked }}></div>
             <div class="field"><label>Risk ({{ cur or "money" }})</label><input name="risk_amount" type="number" step="1" min="0.01" value="{{ g.cfg.risk_amount or settings.risk_amount }}" {{ 'disabled' if 'risk_amount' in locked }}></div>
             <div class="field"><label>Layers</label><input name="layers" type="number" min="1" max="{{ max_layers }}" step="1" value="{{ g.cfg.layers or settings.layers }}"></div>
-            <div class="field"><label>Take profits</label>
-              <select name="tp_target" {{ 'disabled' if 'tp_target' in locked }}>
-                {% for v, l in [("spread", "Spread across TP1, TP2, TP3"), ("tp1", "All at TP1"), ("tp2", "All at TP2"), ("tp3", "All at TP3"), ("last", "All at the last TP"), ("partials", "Close a share at each TP (" ~ settings.tp_partials ~ ")")] %}<option value="{{ v }}" {{ 'selected' if (g.cfg.tp_target or settings.tp_target) == v }}>{{ l }}</option>{% endfor %}
-              </select>{% if g.opt.on %}<div class="hint">Optimised copying sets the targets for this group.</div>{% endif %}</div>
           </div>
+          <p class="about" style="margin-top:12px"><b>Take profit and breakeven for this group</b></p>
+          {{ m.tp_be_fields("g" ~ loop.index, g.cfg.tp_target or "", g.cfg.tp_rr or settings.tp_rr, g.cfg.be_mode or "", g.cfg.be_pips or settings.be_pips, g.cfg.be_rr or settings.be_rr, locked, settings) }}
+          {% if g.opt.on and not g.cfg.tp_target %}<p class="hint">Optimised copying picks this group's take profit until you choose one here.</p>{% endif %}
           <div class="row-btns"><button class="btn primary" type="submit">Save changes</button>
             {% if g.cfg %}<button class="btn" type="submit" name="action" value="reset">Back to account settings</button>{% endif %}</div>
         </form>
@@ -234,16 +233,14 @@
     </details>
 
     <details class="sec">
-      <summary><b>Entries and take profit</b><small>{{ settings.layers }} order{{ "s" if settings.layers != 1 }} per signal · {{ {"spread": "TPs spread out", "tp1": "all at TP1", "tp2": "all at TP2", "tp3": "all at TP3", "last": "all at the last TP", "partials": "a share at each TP"}[settings.tp_target] }}{{ " · smart entry" if settings.smart_entry }}</small></summary>
+      <summary><b>Entries, take profit, breakeven</b><small>{{ settings.layers }} order{{ "s" if settings.layers != 1 }} per signal · {{ {"spread": "TPs spread out", "tp1": "all at TP1", "tp2": "all at TP2", "tp3": "all at TP3", "last": "all at the last TP", "partials": "a share at each TP", "rr": "TP at 1:%g"|format(settings.tp_rr), "none": "no TP"}[settings.tp_target] }} · BE {{ {"tp1": "at TP1", "tp2": "at TP2", "tp3": "at TP3", "pips": "after %g pips"|format(settings.be_pips), "rr": "at 1:%g"|format(settings.be_rr), "off": "off"}[settings.be_mode] }}{{ " · smart entry" if settings.smart_entry }}</small></summary>
       <div class="sec-body">
       <div class="fields">
         <div class="field"><label for="s-layers">Orders per signal (layers)</label><input id="s-layers" name="layers" type="number" min="1" max="{{ max_layers }}" step="1" value="{{ settings.layers }}" {{ 'disabled' if 'layers' in locked }}>
           <div class="hint">More than 1 spreads the orders across the group's price range. Your plan allows up to {{ max_layers }}.</div></div>
-        <div class="field"><label for="s-tp">Where should trades take profit?</label>
-          <select id="s-tp" name="tp_target" {{ 'disabled' if 'tp_target' in locked }}>
-            {% for v, l in [("spread", "Spread the orders across TP1, TP2, TP3"), ("tp1", "All at TP1 (safest)"), ("tp2", "All at TP2"), ("tp3", "All at TP3"), ("last", "All at the last TP"), ("partials", "Close a share of every trade at each TP")] %}<option value="{{ v }}" {{ 'selected' if settings.tp_target == v }}>{{ l }}</option>{% endfor %}
-          </select></div>
       </div>
+      <p class="about">These are for every group. Each group can have its own on its card above (Settings for this group).</p>
+      {{ m.tp_be_fields("s", settings.tp_target, settings.tp_rr, settings.be_mode, settings.be_pips, settings.be_rr, locked) }}
       <details class="more"><summary>More options</summary>
         <div class="fields">
           {{ num("entry_expiry_min", "Give up on orders that haven't filled after (minutes)", "1", "Each group can have its own time, on its card above") }}
@@ -257,15 +254,16 @@
         {{ chk("smart_entry", "Smart entry: wait until the price comes close, then enter straight away (instead of leaving orders waiting)") }}
         <div class="fields">{{ num("smart_distance_pips", "How close the price must come (pips)", "1") }}</div>
       </details>
-      {{ lock(["smart_entry", "layers", "tp_target"]) }}
+      {{ lock(["smart_entry", "layers", "tp_target", "be_mode"]) }}
       </div>
     </details>
 
     <details class="sec">
-      <summary><b>Protecting trades</b><small>{{ "Breakeven at TP1" if settings.breakeven_at_tp1 else "No breakeven" }} · {{ "follows the group" if settings.follow_updates else "ignores the group's updates" }}</small></summary>
+      <summary><b>Protecting trades</b><small>{{ ("follows the group" if settings.follow_group_be else "follows the group, but not its breakevens") if settings.follow_updates else "ignores the group's updates" }}</small></summary>
       <div class="sec-body">
-      {{ chk("breakeven_at_tp1", "Once TP1 is hit, move the stop loss to breakeven (the trade can't lose any more)") }}
       {{ chk("follow_updates", "Do what the group says after the signal (close now, move the stop loss, cancel)") }}
+      {{ chk("follow_group_be", 'Also do it when the group says "risk free" or "breakeven" (untick to keep your stop where it is and let trades run)') }}
+      <p class="muted" style="font-size:13px;margin:-4px 0 10px">When your own breakeven happens is set under <b>Entries, take profit, breakeven</b>.</p>
       <details class="more"><summary>More options</summary>
         <div class="fields">{{ num("be_offset_pips", "Breakeven: lock in this many pips of profit", "0.5") }}</div>
         {{ chk("cancel_pending_after_tp1", "Cancel orders that haven't filled once TP1 is hit") }}
