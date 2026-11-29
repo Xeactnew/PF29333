@@ -37,9 +37,11 @@ def _seed():
     sb = int(ts.handle_message(main_id, 501, "XAUUSD BUY 3750-3746\nSL 3740\nTP1 3760", None,
                                chat_id=CH_B, chat_title="Gold Group B").split(":")[1])
     sc = int(ts.handle_message(own_id, 77, "GOLD BUY 3751\nSL 3741\nTP 3771", None, chat_id=-1009999).split(":")[1])
+    # a few minutes ago, but never before today's midnight (just after midnight "5 min ago" was yesterday)
+    start = max(now - timedelta(minutes=5), now.replace(hour=0, minute=0, second=0, microsecond=0))
     with SessionLocal() as s:
         for i, (sig, entry, profit) in enumerate([(sa, "in", -0.5), (sa, "out", 42.0), (sc, "in", 0.0)]):
-            s.add(Deal(account_id=acc_id, ticket=800000 + i, position_id=1, time=now - timedelta(minutes=5 - i),
+            s.add(Deal(account_id=acc_id, ticket=800000 + i, position_id=1, time=start + timedelta(seconds=i),
                        symbol="XAUUSD", side="sell", entry=entry, volume=0.1, price=3790, profit=profit,
                        ours=entry == "in", signal_id=sig))
         s.commit()
