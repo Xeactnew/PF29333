@@ -219,6 +219,50 @@
     sync();
   });
 
+  // Profit split: TP1 / TP2 / TP3 / runner sliders and boxes kept in step, a live bar and the total
+  document.querySelectorAll("[data-split]").forEach((box) => {
+    const rows = [...box.querySelectorAll(".split-row")];
+    const total = box.querySelector("[data-total]");
+    const runnerOnly = box.querySelector("[data-runner-only]");
+    const val = (r) => Math.max(0, Math.min(+r.querySelector("input[type=number]").max, +r.querySelector("input[type=number]").value || 0));
+    const draw = () => {
+      const vals = rows.map(val);
+      const sum = vals.reduce((a, b) => a + b, 0);
+      rows.forEach((r, i) => {
+        const seg = box.querySelector(`[data-seg="${r.dataset.row}"]`);
+        if (seg) seg.style.flexGrow = vals[i];
+        r.classList.toggle("off", vals[i] === 0);
+      });
+      total.textContent = sum === 100 ? "Total: 100% ✓" : `Total: ${sum}% (needs to add up to 100%: ${sum < 100 ? "add " + (100 - sum) : "take off " + (sum - 100)})`;
+      total.classList.toggle("bad", sum !== 100);
+      if (runnerOnly) runnerOnly.hidden = vals[vals.length - 1] === 0;
+    };
+    rows.forEach((r) => {
+      const range = r.querySelector("input[type=range]");
+      const num = r.querySelector("input[type=number]");
+      range.addEventListener("input", () => { num.value = range.value; draw(); });
+      num.addEventListener("input", () => { range.value = num.value; draw(); });
+    });
+    box.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+      b.dataset.preset.split(",").forEach((v, i) => {
+        if (!rows[i]) return;
+        rows[i].querySelector("input[type=range]").value = v;
+        rows[i].querySelector("input[type=number]").value = v;
+      });
+      draw();
+    }));
+    const form = box.closest("form");
+    if (form) form.addEventListener("submit", (e) => {
+      const sum = rows.map(val).reduce((a, b) => a + b, 0);
+      const ctl = form.querySelector('[name="tp_target"]');
+      if (sum !== 100 && ctl && ctl.value === "partials") {
+        e.preventDefault();
+        total.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    });
+    draw();
+  });
+
   // Search box over a long chat list: <input data-filter=".row"> hides rows whose data-text doesn't match
   document.querySelectorAll("input[data-filter]").forEach((box) => {
     const rows = () => document.querySelectorAll(box.dataset.filter);

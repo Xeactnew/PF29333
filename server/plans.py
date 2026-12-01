@@ -212,10 +212,42 @@ def clean_settings(raw: dict) -> dict:
     d["no_hedging"] = raw.get("no_hedging") if raw.get("no_hedging") in HEDGING else d["no_hedging"]
     d["tp_partials"] = clean_partials(raw.get("tp_partials", d["tp_partials"])) or d["tp_partials"]
     d["runner_pct"] = _num(raw.get("runner_pct"), d["runner_pct"], 0, 90)
+    split = split_from_form(raw)
+    if split:
+        d["tp_partials"], d["runner_pct"] = split
     for k in ("runner_trail_pips", "hand_sl_pips", "hand_be_pips", "hand_trail_pips"):
         d[k] = _num(raw.get(k), d[k], 0, 5000)
     d["groups"] = clean_groups(raw.get("groups"))
     return d
+
+
+def split_from_form(raw: dict) -> tuple[str, float] | None:
+    """The profit-split editor: % of each trade closed at TP1, TP2, TP3 and % kept as a runner (adding up to
+    100) → (tp_partials, runner_pct) as the worker reads them (TP shares of what isn't the runner)."""
+    if not any(f"split_tp{i}" in raw for i in (1, 2, 3)):
+        return None
+    tps = [max(0, _num(raw.get(f"split_tp{i}"), 0, 0, 100, int)) for i in (1, 2, 3)]
+    runner = max(0, min(90, _num(raw.get("split_runner"), 0, 0, 90, int)))
+    while tps and tps[-1] == 0:
+        tps.pop()
+    if not sum(tps):
+        tps = [100]
+    total = sum(tps)
+    exact = [n * 100 / total for n in tps]                 # whole percents adding up to 100 (largest remainder)
+    shares = [int(x) for x in exact]
+    for i in sorted(range(len(exact)), key=lambda i: exact[i] - shares[i], reverse=True)[:100 - sum(shares)]:
+        shares[i] += 1
+    return ",".join(str(n) for n in shares if n > 0) or "100", float(runner)
+
+
+def split_view(tp_partials: str, runner_pct: float) -> list[int]:
+    """What the editor shows: [TP1, TP2, TP3, runner] in % of the whole trade, adding up to 100."""
+    nums = [int(x) for x in re.findall(r"\d+", tp_partials or "")][:3] or [100]
+    runner = int(round(min(max(float(runner_pct or 0), 0), 90)))
+    total = sum(nums) or 100
+    out = [round(n * (100 - runner) / total) for n in nums] + [0] * (3 - len(nums))
+    out[max(i for i, n in enumerate(out) if n) if any(out) else 0] += 100 - runner - sum(out)
+    return out + [runner]
 
 
 def clean_partials(raw) -> str:
@@ -235,7 +267,8 @@ def clean_partials(raw) -> str:
 
 
 GROUP_KEYS = ("lot_mode", "fixed_lot", "risk_percent", "risk_amount", "layers", "tp_target")
-GROUP_PLAN_KEYS = ("tp_target", "tp_rr", "be_mode", "be_pips", "be_rr", "tp_set")   # per group, even without own size
+GROUP_PLAN_KEYS = ("tp_target", "tp_rr", "be_mode", "be_pips", "be_rr", "tp_set",
+                   "tp_partials", "runner_pct", "runner_trail_pips")   # per group, even without own size
 
 
 def clean_groups(raw) -> dict:
@@ -267,6 +300,11 @@ def clean_groups(raw) -> dict:
             c["tp_target"], c["tp_set"] = g["tp_target"], True
             if g["tp_target"] == "rr":
                 c["tp_rr"] = round(_num(g.get("tp_rr"), 2.0, 0.1, 50), 2)
+            if g["tp_target"] == "partials":              # this group's own profit split
+                split = split_from_form(g)
+                c["tp_partials"], c["runner_pct"] = split if split else (
+                    clean_partials(g.get("tp_partials")) or "40,30,30", _num(g.get("runner_pct"), 0.0, 0, 90))
+                c["runner_trail_pips"] = _num(g.get("runner_trail_pips"), 0.0, 0, 5000)
         if g.get("be_mode") in BE_MODES:
             c["be_mode"] = g["be_mode"]
             if g["be_mode"] == "pips":

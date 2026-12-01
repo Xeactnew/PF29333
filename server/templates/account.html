@@ -144,7 +144,7 @@
             <div class="field"><label>Layers</label><input name="layers" type="number" min="1" max="{{ max_layers }}" step="1" value="{{ g.cfg.layers or settings.layers }}"></div>
           </div>
           <p class="about" style="margin-top:12px"><b>Take profit and breakeven for this group</b></p>
-          {{ m.tp_be_fields("g" ~ loop.index, g.cfg.tp_target or "", g.cfg.tp_rr or settings.tp_rr, g.cfg.be_mode or "", g.cfg.be_pips or settings.be_pips, g.cfg.be_rr or settings.be_rr, locked, settings) }}
+          {{ m.tp_be_fields("g" ~ loop.index, g.cfg.tp_target or "", g.cfg.tp_rr or settings.tp_rr, g.cfg.be_mode or "", g.cfg.be_pips or settings.be_pips, g.cfg.be_rr or settings.be_rr, locked, settings, split_view(g.cfg.tp_partials or settings.tp_partials, g.cfg.runner_pct if g.cfg.tp_partials else settings.runner_pct), g.cfg.runner_trail_pips if g.cfg.tp_partials else settings.runner_trail_pips) }}
           {% if g.opt.on and not g.cfg.tp_target %}<p class="hint">Optimised copying picks this group's take profit until you choose one here.</p>{% endif %}
           <div class="row-btns"><button class="btn primary" type="submit">Save changes</button>
             {% if g.cfg %}<button class="btn" type="submit" name="action" value="reset">Back to account settings</button>{% endif %}</div>
@@ -233,23 +233,17 @@
     </details>
 
     <details class="sec">
-      <summary><b>Entries, take profit, breakeven</b><small>{{ settings.layers }} order{{ "s" if settings.layers != 1 }} per signal · {{ {"spread": "TPs spread out", "tp1": "all at TP1", "tp2": "all at TP2", "tp3": "all at TP3", "last": "all at the last TP", "partials": "a share at each TP", "rr": "TP at 1:%g"|format(settings.tp_rr), "none": "no TP"}[settings.tp_target] }} · BE {{ {"tp1": "at TP1", "tp2": "at TP2", "tp3": "at TP3", "pips": "after %g pips"|format(settings.be_pips), "rr": "at 1:%g"|format(settings.be_rr), "off": "off"}[settings.be_mode] }}{{ " · smart entry" if settings.smart_entry }}</small></summary>
+      <summary><b>Entries, take profit, breakeven</b><small>{{ settings.layers }} order{{ "s" if settings.layers != 1 }} per signal · {{ {"spread": "TPs spread out", "tp1": "all at TP1", "tp2": "all at TP2", "tp3": "all at TP3", "last": "all at the last TP", "partials": "split " ~ (split_view(settings.tp_partials, settings.runner_pct)|select|join("/")) ~ ("" if not settings.runner_pct else " with a runner"), "rr": "TP at 1:%g"|format(settings.tp_rr), "none": "no TP"}[settings.tp_target] }} · BE {{ {"tp1": "at TP1", "tp2": "at TP2", "tp3": "at TP3", "pips": "after %g pips"|format(settings.be_pips), "rr": "at 1:%g"|format(settings.be_rr), "off": "off"}[settings.be_mode] }}{{ " · smart entry" if settings.smart_entry }}</small></summary>
       <div class="sec-body">
       <div class="fields">
         <div class="field"><label for="s-layers">Orders per signal (layers)</label><input id="s-layers" name="layers" type="number" min="1" max="{{ max_layers }}" step="1" value="{{ settings.layers }}" {{ 'disabled' if 'layers' in locked }}>
           <div class="hint">More than 1 spreads the orders across the group's price range. Your plan allows up to {{ max_layers }}.</div></div>
       </div>
       <p class="about">These are for every group. Each group can have its own on its card above (Settings for this group).</p>
-      {{ m.tp_be_fields("s", settings.tp_target, settings.tp_rr, settings.be_mode, settings.be_pips, settings.be_rr, locked) }}
+      {{ m.tp_be_fields("s", settings.tp_target, settings.tp_rr, settings.be_mode, settings.be_pips, settings.be_rr, locked, None, split_view(settings.tp_partials, settings.runner_pct), settings.runner_trail_pips) }}
       <details class="more"><summary>More options</summary>
         <div class="fields">
           {{ num("entry_expiry_min", "Give up on orders that haven't filled after (minutes)", "1", "Each group can have its own time, on its card above") }}
-        </div>
-        <p class="about">For <b>Close a share of every trade at each TP</b>: the % closed at TP1, TP2, TP3. A runner keeps a share open after the last TP; its stop goes to the TP before, then follows the price.</p>
-        <div class="fields">
-          <div class="field"><label for="s-tpp">Share closed at each TP (%)</label><input id="s-tpp" name="tp_partials" type="text" value="{{ settings.tp_partials }}" placeholder="40,30,30" {{ 'disabled' if 'tp_partials' in locked }}><div class="hint">For example 40,30,30 or 50,50</div></div>
-          {{ num("runner_pct", "Runner: keep this % open after the last TP", "1", "0 = no runner") }}
-          {{ num("runner_trail_pips", "Runner's stop follows the price at (pips)", "1", "0 = it stays at the TP before") }}
         </div>
         {{ chk("smart_entry", "Smart entry: wait until the price comes close, then enter straight away (instead of leaving orders waiting)") }}
         <div class="fields">{{ num("smart_distance_pips", "How close the price must come (pips)", "1") }}</div>

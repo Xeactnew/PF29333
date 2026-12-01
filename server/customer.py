@@ -487,7 +487,9 @@ async def account_group(account_id: int, key: str, request: Request, s=Depends(d
                        "tp_set": bool(form.get("tp_target")),
                        "entry_expiry_min": form.get("entry_expiry_min"),
                        **{k: form.get(k) for k in ("lot_mode", "fixed_lot", "risk_percent", "risk_amount",
-                                                   "layers", "tp_target", "tp_rr", "be_mode", "be_pips", "be_rr")}}
+                                                   "layers", "tp_target", "tp_rr", "be_mode", "be_pips", "be_rr",
+                                                   "split_tp1", "split_tp2", "split_tp3", "split_runner",
+                                                   "runner_trail_pips")}}
     settings["groups"] = groups
     acc.settings = clean_settings(settings)
     services.log(s, "group_settings", user.id, f"account {acc.login} group {key}", user.username, client_ip(request))
@@ -553,6 +555,9 @@ async def account_settings(account_id: int, request: Request, s=Depends(db_sessi
         if k in checkbox:
             raw[k] = form.get(k) == "on"
         elif k in form:
+            raw[k] = form[k]
+    for k in ("split_tp1", "split_tp2", "split_tp3", "split_runner"):     # the profit-split editor
+        if k in form:
             raw[k] = form[k]
     acc.settings = clean_settings(raw)
     ids = form.get("sources", [])

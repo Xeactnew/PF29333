@@ -231,7 +231,7 @@ TAB_ICONS = {'home': '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H
 
 templates.env.globals.update(site=config.SITE_NAME, FEATURES=FEATURES, feature=feature,
                              icon_tags=site_icon.head_tags, tab_icons=TAB_ICONS,
-                             asset_v=ASSET_V)
+                             asset_v=ASSET_V, split_view=__import__("server.plans", fromlist=["x"]).split_view)
 
 
 def render(request: Request, name: str, ctx: dict | None = None, status: int = 200):

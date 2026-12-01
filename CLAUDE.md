@@ -80,6 +80,12 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
   group stop. Plan gating: `breakeven` feature (off → be_mode off), `tp_control` for TP choices. Admin bot warns
   daily about customers who get no signal groups at all (`services.customers_without_groups`); their group
   deck says so too. Testers: laibarahmed (acc 6), Saiieem (5), Dills728, aminxh570, fayzaan (7, wrong login).
+- **Profit split editor (1.3.38, owner: "like TradeByFocus", own look):** TP choice "Split it: take some profit at
+  each TP" shows `_macros.profit_split`: TP1/TP2/TP3/Runner sliders + % boxes (whole trade, must total 100),
+  live bar, presets, runner trail. Form fields `split_tp1..3` / `split_runner` → `plans.split_from_form` →
+  `tp_partials` (TP shares, largest-remainder to 100) + `runner_pct`; `plans.split_view` shows them back (template
+  global). Works per account and per group (`GROUP_PLAN_KEYS` / worker `PLAN_KEYS` include tp_partials,
+  runner_pct, runner_trail_pips). The worker's `partial_plan` is unchanged.
 - Add-account / login forms: Broker → Server dropdowns (`brokers.choices` + `_macros.server_picker`),
   "isn't listed" opens a typed box; without JavaScript only the typed box shows.
 - **Plain words for customers** (owner: "easy enough for a 10 year old"): say "signal" not "call", "Ready" not
@@ -132,7 +138,7 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
 - `update_vps.ps1` / `setup_vps.ps1`: install/update on Windows (robocopy; keeps data, accounts, logs, signals, mt5-base).
 
 ## Working on it
-- Tests: `python -m pytest -q` (all must pass; currently 221). Worker tests use `tests/fake_mt5.py`.
+- Tests: `python -m pytest -q` (all must pass; currently 224). Worker tests use `tests/fake_mt5.py`.
 - Before packaging: `python tools/build_assets.py [path-to-esbuild]` (needs esbuild; icons need Chrome + playwright).
 - Version lives in three places: `server/system.py`, `node/worker.py`, `node/node_agent.py` (`VERSION = "x.y.z"`).
 - Release: push to `main`, then the owner uses **Update from GitHub** (Admin → System → Check for updates →

@@ -128,10 +128,32 @@
 {%- endmacro %}
 
 {# Take profit and breakeven pickers: the account's defaults, or one group's own (inherit = "Same as my account"). #}
-{% set TP_LABELS = [("spread", "Spread the orders across TP1, TP2, TP3"), ("tp1", "Close everything at TP1"), ("tp2", "Close everything at TP2"), ("tp3", "Close everything at TP3"), ("last", "Close everything at the last TP"), ("partials", "Close a share of every trade at each TP"), ("rr", "At a risk:reward I choose"), ("none", "Off: no take profit (the group's close, the stop or me)")] %}
+{% set TP_LABELS = [("spread", "Spread the orders across TP1, TP2, TP3"), ("tp1", "Close everything at TP1"), ("tp2", "Close everything at TP2"), ("tp3", "Close everything at TP3"), ("last", "Close everything at the last TP"), ("partials", "Split it: take some profit at each TP (you choose how much)"), ("rr", "At a risk:reward I choose"), ("none", "Off: no take profit (the group's close, the stop or me)")] %}
 {% set BE_LABELS = [("tp1", "When TP1 is hit"), ("tp2", "When TP2 is hit"), ("tp3", "When TP3 is hit"), ("pips", "After a number of pips in profit"), ("rr", "At a risk:reward I choose"), ("off", "Never (off)")] %}
 
-{% macro tp_be_fields(id, tp, tp_rr, be, be_pips, be_rr, locked, inherit=None) -%}
+{% macro profit_split(id, split, trail, locked) -%}
+{# split = [TP1, TP2, TP3, runner] in % of the whole trade #}
+<div class="split" data-split data-when="tp_target=partials">
+  <p class="about" style="margin:4px 0 8px"><b>How much of each trade to close at each point</b></p>
+  <div class="split-bar" aria-hidden="true"><i data-seg="1"></i><i data-seg="2"></i><i data-seg="3"></i><i data-seg="r"></i></div>
+  <div class="split-presets">
+    {% for name, p in [("Bank early", "60,30,10,0"), ("Even", "34,33,33,0"), ("Let it run", "25,25,25,25"), ("Half and half", "50,50,0,0"), ("TP1 + runner", "70,0,0,30")] %}
+    <button type="button" class="chip" data-preset="{{ p }}" {{ 'disabled' if 'tp_partials' in locked }}>{{ name }}</button>{% endfor %}
+  </div>
+  {% for i, name, hint in [(1, "TP1", "Closed when TP1 is hit"), (2, "TP2", "Closed when TP2 is hit"), (3, "TP3", "Closed when TP3 is hit"), (4, "Runner", "Kept open after the last TP")] %}
+  <div class="split-row" data-row="{{ 'r' if i == 4 else i }}">
+    <label for="{{ id }}-sp{{ i }}"><span class="dot"></span>{{ name }} <small>{{ hint }}</small></label>
+    <input type="range" min="0" max="{{ 90 if i == 4 else 100 }}" step="5" value="{{ split[i - 1] }}" aria-label="{{ name }} %" {{ 'disabled' if 'tp_partials' in locked }}>
+    <span class="pct"><input id="{{ id }}-sp{{ i }}" name="{{ 'split_runner' if i == 4 else 'split_tp' ~ i }}" type="number" min="0" max="{{ 90 if i == 4 else 100 }}" step="1" value="{{ split[i - 1] }}" inputmode="numeric" {{ 'disabled' if 'tp_partials' in locked }}>%</span>
+  </div>{% endfor %}
+  <p class="split-total" data-total>Total: 100%</p>
+  <div class="field" data-runner-only><label for="{{ id }}-trail">Runner's stop follows the price at (pips)</label>
+    <input id="{{ id }}-trail" name="runner_trail_pips" type="number" step="1" min="0" value="{{ trail }}" {{ 'disabled' if 'tp_partials' in locked }}>
+    <div class="hint">0 = the runner's stop sits at the TP before. If a signal has fewer TPs, the last one takes the rest.</div></div>
+</div>
+{%- endmacro %}
+
+{% macro tp_be_fields(id, tp, tp_rr, be, be_pips, be_rr, locked, inherit=None, split=None, trail=0) -%}
 <div class="fields tpbe">
   <div class="field"><label for="{{ id }}-tp">Take profit</label>
     <select id="{{ id }}-tp" name="tp_target" {{ 'disabled' if 'tp_target' in locked }}>
@@ -141,6 +163,7 @@
   <div class="field" data-when="tp_target=rr"><label for="{{ id }}-tprr">Take profit at 1 :</label>
     <input id="{{ id }}-tprr" name="tp_rr" type="number" step="0.1" min="0.1" value="{{ tp_rr }}" {{ 'disabled' if 'tp_target' in locked }}>
     <div class="hint">2 = twice what the trade risks (entry to stop loss). Worked out for each order.</div></div>
+  {% if split %}{{ profit_split(id, split, trail, locked) }}{% endif %}
   <div class="field"><label for="{{ id }}-be">Move the stop loss to breakeven</label>
     <select id="{{ id }}-be" name="be_mode" {{ 'disabled' if 'be_mode' in locked }}>
       {% if inherit %}<option value="" {{ 'selected' if not be }}>Same as my account ({{ (BE_LABELS|selectattr(0, 'equalto', inherit.be_mode)|first)[1]|lower }})</option>{% endif %}

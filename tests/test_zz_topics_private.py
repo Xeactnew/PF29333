@@ -385,3 +385,44 @@ def test_settings_page_has_the_new_choices(browser):
         st = s.get(Account, aid).settings
         assert (st["be_mode"], st["be_pips"], st["tp_target"]) == ("pips", 60.0, "tp2")
     assert "BE after 60 pips" in browser.get(f"/accounts/{aid}").text
+
+
+# ------------------------------------------------------------ profit split editor
+
+def test_profit_split_editor_round_trips():
+    from server.plans import split_from_form, split_view, clean_settings
+    from node import trade_logic as tl
+    assert split_view("40,30,30", 0) == [40, 30, 30, 0]
+    tp, runner = split_from_form({"split_tp1": "30", "split_tp2": "30", "split_tp3": "20", "split_runner": "20"})
+    assert runner == 20 and split_view(tp, runner) == [30, 30, 20, 20]
+    # what the worker closes: 30% / 30% / 20% of the trade at TP1-3, 20% left running
+    assert all(abs(a - b) <= 0.01 for a, b in zip(tl.partial_plan(tp, 3, runner), [0.3, 0.3, 0.2]))
+    s = clean_settings({"tp_target": "partials", "split_tp1": "60", "split_tp2": "40", "split_tp3": "0",
+                        "split_runner": "0"})
+    assert (s["tp_partials"], s["runner_pct"]) == ("60,40", 0.0)
+    assert split_from_form({"split_tp1": "0", "split_tp2": "0", "split_tp3": "0", "split_runner": "0"})[0] == "100"
+
+
+def test_each_group_can_have_its_own_split():
+    from server.plans import clean_groups
+    g = clean_groups({"-1": {"tp_target": "partials", "tp_set": True, "split_tp1": "70", "split_tp2": "0",
+                             "split_tp3": "0", "split_runner": "30", "runner_trail_pips": "50"},
+                      "-2": {"tp_target": "tp1", "tp_set": True, "split_tp1": "50"}})
+    assert (g["-1"]["tp_partials"], g["-1"]["runner_pct"], g["-1"]["runner_trail_pips"]) == ("100", 30.0, 50.0)
+    assert "tp_partials" not in g["-2"]
+
+
+def test_split_editor_on_the_settings_page(browser):
+    uid, aid = _customer("splitter", plan="extreme")
+    browser.get("/login")
+    browser.post("/login", {"username": "splitter", "password": "password123"})
+    page = browser.get(f"/accounts/{aid}").text
+    assert "data-split" in page and "Bank early" in page and "Let it run" in page and 'name="split_runner"' in page
+    browser.post(f"/accounts/{aid}/settings", {"tp_target": "partials", "split_tp1": "50", "split_tp2": "25",
+                                               "split_tp3": "0", "split_runner": "25", "runner_trail_pips": "40",
+                                               "be_mode": "tp1", "follow_updates": "on"})
+    with SessionLocal() as s:
+        st = s.get(Account, aid).settings
+        assert (st["tp_target"], st["tp_partials"], st["runner_pct"], st["runner_trail_pips"]) == \
+            ("partials", "67,33", 25.0, 40.0)
+    assert "split 50/25/25 with a runner" in browser.get(f"/accounts/{aid}").text

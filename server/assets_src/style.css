@@ -717,3 +717,25 @@ a, .tab, .nav, .gcard, .srvpick select, .btn.link { transition: color .15s ease,
 .vip-pick { border-bottom: 1px solid rgba(255,255,255,.05); padding-top: 8px; }
 .pick-row { border-bottom: 1px solid rgba(255,255,255,.05); padding: 6px 0; }
 .pick-row .pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+/* profit split editor */
+.split { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 6px; margin: 4px 0 14px; }
+.split-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,.06); margin-bottom: 10px; }
+.split-bar i { flex: 0 0 0; flex-grow: 0; min-width: 0; transition: flex-grow .25s ease; }
+.split-bar [data-seg="1"], .split-row[data-row="1"] .dot { background: var(--c1); }
+.split-bar [data-seg="2"], .split-row[data-row="2"] .dot { background: var(--c3); }
+.split-bar [data-seg="3"], .split-row[data-row="3"] .dot { background: var(--sprout); }
+.split-bar [data-seg="r"], .split-row[data-row="r"] .dot { background: var(--straw-dim); }
+.split-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.split-presets .chip { font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+.split-presets .chip:active { transform: scale(.97); }
+.split-row { display: grid; grid-template-columns: 1fr 74px; grid-template-areas: "l n" "r r"; gap: 2px 10px; align-items: center; padding: 6px 0; }
+.split-row label { grid-area: l; font-size: 14px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.split-row label small { color: var(--straw-dim); font-size: 12px; }
+.split-row .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.split-row input[type=range] { grid-area: r; width: 100%; accent-color: var(--gold); }
+.split-row .pct { grid-area: n; display: flex; align-items: center; gap: 3px; }
+.split-row .pct input { width: 56px; text-align: right; padding: 6px 8px; }
+.split-row.off label { opacity: .55; }
+.split-total { font-size: 13.5px; margin: 6px 0 10px; color: var(--sprout); }
+.split-total.bad { color: var(--rust); }

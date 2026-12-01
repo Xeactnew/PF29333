@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trade_logic as tl  # noqa: E402
 
 MAGIC = 770077
-VERSION = "1.3.37"
+VERSION = "1.3.38"
 RECONNECT_AFTER = 120           # seconds MT5 may be off the broker before we log in again ourselves
 SL_WAIT_MIN = 30                # how long a signal without a stop loss waits for the group to post one
 FIRST_START_TIMEOUT = 300_000   # a brand-new MT5 copy compiles its examples and updates itself first
@@ -487,7 +487,8 @@ class Worker:
         return None
 
     GROUP_KEYS = ("lot_mode", "fixed_lot", "risk_percent", "risk_amount", "layers", "tp_target")
-    PLAN_KEYS = ("tp_target", "tp_rr", "be_mode", "be_pips", "be_rr")     # a group's own TP / breakeven
+    PLAN_KEYS = ("tp_target", "tp_rr", "be_mode", "be_pips", "be_rr",     # a group's own TP / breakeven
+                 "tp_partials", "runner_pct", "runner_trail_pips")
 
     def handle_signal(self, sig: dict):
         """A new signal: this group's own settings (if the customer set any) apply on top of the account's.
