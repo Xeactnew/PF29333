@@ -5,7 +5,7 @@
     <h3>{{ p.name }} {% if current_plan_id is defined and current_plan_id == p.id %}<span class="pill active">Your plan</span>{% endif %}</h3>
     {% if p.monthly_price or p.lifetime_price %}
       <div class="price">{{ p.currency }}{{ '%g'|format(p.monthly_price) }}<small> a month</small></div>
-      <small>or {{ p.currency }}{{ '%g'|format(p.lifetime_price) }} once for lifetime</small>
+      {% if p.lifetime_price %}<small>or {{ p.currency }}{{ '%g'|format(p.lifetime_price) }} once for lifetime</small>{% else %}<small>Cancel any time</small>{% endif %}
     {% else %}
       <div class="price">Free</div><small>No card, no time limit</small>
     {% endif %}
@@ -28,9 +28,9 @@
     {% if p.monthly_price or p.lifetime_price %}
     <div class="plan-actions">
       {% if choose is defined and choose %}
-        {% if not (current_plan_id is defined and current_plan_id == p.id and user.billing == "lifetime") %}
+        {% if not (current_plan_id is defined and current_plan_id == p.id and user.billing in ("lifetime", "monthly", "free")) %}
         <form method="post" action="/plan/request"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan_id" value="{{ p.id }}">
-          {% if p.monthly_price %}<button class="btn {{ 'primary' if p.key == 'pro' }}" name="billing" value="monthly">Get monthly</button>{% endif %}
+          {% if p.monthly_price %}<button class="btn {{ 'primary' if p.key == 'pro' }}" name="billing" value="monthly">{{ "Pay for this plan" if current_plan_id is defined and current_plan_id == p.id else "Get " ~ p.name }}</button>{% endif %}
           {% if p.lifetime_price %}<button class="btn" name="billing" value="lifetime">Get lifetime</button>{% endif %}
         </form>
         {% endif %}
@@ -39,7 +39,7 @@
       {% endif %}
     </div>
     {% elif choose is not defined %}
-    <div class="plan-actions"><a class="btn" href="/signup?plan={{ p.key }}">Start free</a></div>
+    <div class="plan-actions"><a class="btn" href="/signup?plan={{ p.key }}">Get started</a></div>
     {% endif %}
   </div>
 {% endfor %}

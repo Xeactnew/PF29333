@@ -78,7 +78,7 @@ Password: {{ new_login[1] }}</div>
     <form method="post" action="/admin/users/{{ user.id }}/plan">
       {{ m.csrf_field(csrf) }}
       <div class="field"><label for="pl">Plan</label><select id="pl" name="plan_id">{% for p in plans %}<option value="{{ p.id }}" {{ 'selected' if p.id == user.plan_id }}>{{ p.name }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="bl">Billing</label><select id="bl" name="billing">{% for v, l in [("monthly", "Monthly"), ("lifetime", "Lifetime"), ("free", "Free")] %}<option value="{{ v }}" {{ 'selected' if user.billing == v }}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="bl">Billing</label><select id="bl" name="billing">{% for v, l in [("unpaid", "Waiting for payment (no copying)"), ("monthly", "Monthly"), ("lifetime", "Lifetime"), ("free", "Free (no charge)")] %}<option value="{{ v }}" {{ 'selected' if user.billing == v }}>{{ l }}</option>{% endfor %}</select></div>
       <div class="field" data-monthly><label for="pu">Paid until</label><input id="pu" name="paid_until" type="date" value="{{ user.paid_until.strftime('%Y-%m-%d') if user.paid_until else '' }}"></div>
       <div class="field"><label for="tl">Time limit</label><select id="tl" name="time_limit" data-limit>
         <option value="keep">{{ "Keep: until " ~ (user.expires_at|date) if user.expires_at else "Keep: no time limit" }}</option>

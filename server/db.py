@@ -49,7 +49,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     session_version: Mapped[int] = mapped_column(Integer, default=1)
     plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
-    billing: Mapped[str] = mapped_column(String(16), default="free")   # free / monthly / lifetime
+    # unpaid (signed up, nothing copies until an admin marks them paid) / monthly / lifetime / free (no charge)
+    billing: Mapped[str] = mapped_column(String(16), default="free")
     status: Mapped[str] = mapped_column(String(24), default="active")  # active / payment_check / closed
     paid_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
@@ -462,6 +463,14 @@ def seed(s) -> None:
         if get_setting(s, "contact_text") == OLD_CONTACT_TEXT:
             set_setting(s, "contact_text", DEFAULT_SETTINGS["contact_text"])
         s.add(Setting(key="defaults_v13", value={"v": True}))
+    if not s.get(Setting, "prices_v2"):            # Dec 2026: £30 / £50 / £70 a month, no lifetime, Standard 2 groups
+        for p in DEFAULT_PLANS:
+            plan = s.scalar(select(Plan).where(Plan.key == p["key"]))
+            if plan:
+                plan.monthly_price, plan.lifetime_price = p["monthly_price"], p["lifetime_price"]
+                if p["key"] == "standard" and int((plan.features or {}).get("max_channels") or 0) < 2:
+                    plan.features = {**(plan.features or {}), "max_channels": 2}
+        s.add(Setting(key="prices_v2", value={"v": True}))
     if not s.get(Setting, "vip_access_v1"):        # 1.3.36: VIP groups became private. Customers who already
         chats = [str(c) for c in (get_setting(s, "tg_vip_chats") or [])]   # copy them keep them (admins can untick)
         if chats:

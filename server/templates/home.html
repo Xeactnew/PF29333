@@ -5,7 +5,7 @@
     <a class="wordmark" href="/">{{ m.logo(30) }}{{ site }}</a>
     <div class="actions">
       <a class="btn" href="/login">Log in</a>
-      {% if allow_signup %}<a class="btn primary" href="/signup">Start free</a>{% endif %}
+      {% if allow_signup %}<a class="btn primary" href="/signup">Get started</a>{% endif %}
     </div>
   </header>
 
@@ -15,7 +15,7 @@
       <h1>Gold signals, <em>executed on your MT5</em> while you're busy.</h1>
       <p>When the VIP group posts a gold trade, {{ site }} places it on your MT5 account for you. It protects the trade once it's in profit and stops for the day if you hit your loss limit. You don't need to keep your computer on.</p>
       <div class="actions">
-        {% if allow_signup %}<a class="btn primary" href="/signup">Create a free account</a>{% endif %}
+        {% if allow_signup %}<a class="btn primary" href="/signup">Create your account</a>{% endif %}
         <a class="btn" href="#plans">Compare plans</a>
       </div>
     </div>
@@ -31,15 +31,15 @@
   <section class="how" aria-label="How it works">
     <h2>How it works</h2>
     <ol class="how-steps">
-      <li><b>Sign up free</b><span>Pick a username and password. No card needed.</span></li>
+      <li><b>Sign up</b><span>Pick a plan, a username and a password. No card needed: you pay by crypto or bank transfer.</span></li>
       <li><b>Add your MT5 account</b><span>Choose your broker and server from the list, then type your login number and password.</span></li>
-      <li><b>That's it</b><span>New gold signals are copied onto your account by themselves. Watch them on your phone.</span></li>
+      <li><b>Pay and you're copying</b><span>Once your payment's in, new gold signals are copied onto your account by themselves. Watch them on your phone.</span></li>
     </ol>
   </section>
 
   <section id="plans">
     <h2>Plans</h2>
-    <p class="muted">Pay us directly, monthly or once for lifetime access. We switch your plan as soon as payment lands.</p>
+    <p class="muted">Pay us monthly by crypto or bank transfer. Copying starts as soon as your payment lands, and you can cancel any time.</p>
     {% include "_plan_cards.html" %}
   </section>
   <footer class="public-foot"><a href="/terms">Terms of use</a> · Trade ideas are not financial advice. Trading carries risk.</footer>

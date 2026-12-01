@@ -5,7 +5,7 @@
   <input type="hidden" name="next" value="{{ back }}"><input type="hidden" name="time_limit" value="keep">
   <input type="hidden" name="paid_until" value="{{ u.paid_until.strftime('%Y-%m-%d') if u.paid_until else '' }}">
   <select name="plan_id" aria-label="Plan for {{ u.username }}">{% for p in plans %}<option value="{{ p.id }}" {{ 'selected' if p.id == u.plan_id }}>{{ p.name }}</option>{% endfor %}</select>
-  <select name="billing" aria-label="Billing for {{ u.username }}">{% for v, l in [("free", "Free"), ("monthly", "Monthly"), ("lifetime", "Lifetime")] %}<option value="{{ v }}" {{ 'selected' if u.billing == v }}>{{ l }}</option>{% endfor %}</select>
+  <select name="billing" aria-label="Billing for {{ u.username }}">{% for v, l in [("unpaid", "Waiting for payment (no copying)"), ("monthly", "Monthly"), ("lifetime", "Lifetime"), ("free", "Free (no charge)")] %}<option value="{{ v }}" {{ 'selected' if u.billing == v }}>{{ l }}</option>{% endfor %}</select>
   <button class="btn small" type="submit">Save</button>
 </form>{% endif %}
 {%- endmacro %}

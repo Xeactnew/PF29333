@@ -37,7 +37,7 @@
     <div class="field"><label for="ne">Email</label><input id="ne" name="email" type="email"><div class="hint">For payment reminders and support replies.</div></div>
     <div class="field"><label for="np">Password</label><input id="np" name="password" type="text" placeholder="Leave blank to generate one"></div>
     <div class="field"><label for="npl">Plan</label><select id="npl" name="plan_id">{% for p in plans %}<option value="{{ p.id }}" {{ 'selected' if p.key == 'pro' }}>{{ p.name }}</option>{% endfor %}</select></div>
-    <div class="field"><label for="nb">Billing</label><select id="nb" name="billing"><option value="monthly">Monthly</option><option value="lifetime">Lifetime</option><option value="free">Free</option></select></div>
+    <div class="field"><label for="nb">Billing</label><select id="nb" name="billing"><option value="monthly">Monthly (paid now)</option><option value="unpaid">Waiting for payment (no copying)</option><option value="lifetime">Lifetime</option><option value="free">Free (no charge)</option></select></div>
     <div class="field" data-monthly><label for="npu">Paid until</label><input id="npu" name="paid_until" type="date"><div class="hint">Blank means one month from today.</div></div>
     <div class="field"><label for="ntl">Time limit</label><select id="ntl" name="time_limit" data-limit>{% for v, l in time_limits %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
       <div class="hint">When it runs out the account closes by itself (they get an email first).</div></div>

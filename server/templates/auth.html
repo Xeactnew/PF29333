@@ -20,12 +20,14 @@
         <div class="field"><label for="pl">Plan</label><select id="pl" name="plan" data-plan-select data-free="{{ plans|rejectattr('monthly_price')|map(attribute='key')|join(',') }}">
           {% for p in plans %}<option value="{{ p.key }}" {{ 'selected' if p.key == want_plan }}>{{ p.name }}{% if p.monthly_price %} ({{ p.currency }}{{ '%g'|format(p.monthly_price) }}/mo){% else %} (free){% endif %}</option>{% endfor %}
         </select></div>
+        {% if plans|selectattr('lifetime_price')|list %}
         <div class="field" data-paid-only><label for="bl">How do you want to pay?</label><select id="bl" name="billing">
           <option value="monthly" {{ 'selected' if want_billing != 'lifetime' }}>Monthly</option>
           <option value="lifetime" {{ 'selected' if want_billing == 'lifetime' }}>Once, for life</option>
         </select></div>
+        {% else %}<input type="hidden" name="billing" value="monthly">{% endif %}
       </div>
-      <p class="muted" data-paid-only style="font-size:13px;margin-top:-4px">You start on the free plan. After you sign up, you pay us by crypto or bank transfer on Telegram, and we switch your plan on as soon as the money arrives.</p>
+      <p class="muted" data-paid-only style="font-size:13px;margin-top:-4px">After you sign up you can add your MT5 account and pick your groups straight away. You pay us by crypto or bank transfer on Telegram, and copying starts as soon as the money arrives.</p>
       {% endif %}
       {% if mode == "signup" %}<p class="muted" style="font-size:12.5px">By creating an account you agree to the <a href="/terms" target="_blank">terms of use</a>.</p>{% endif %}
       <button class="btn primary" type="submit" style="width:100%">{{ "Create account" if mode == "signup" else "Log in" }}</button>

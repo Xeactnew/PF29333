@@ -82,8 +82,9 @@ async def signup(request: Request, s=Depends(db_session)):
                                              "want_billing": want_billing}, 400)
     security.record_attempt("signup:" + ip)
     plan = s.scalar(select(Plan).where(Plan.key == "standard"))
+    paid_plans = bool(plan.monthly_price or plan.lifetime_price)
     user = User(username=username, email=email, password_hash=security.hash_password(password),
-                plan_id=plan.id, plan=plan, billing="free", created_by="signup")
+                plan_id=plan.id, plan=plan, billing="unpaid" if paid_plans else "free", created_by="signup")
     s.add(user)
     s.flush()
     services.log(s, "signup", user.id, "", username, ip)
@@ -91,7 +92,10 @@ async def signup(request: Request, s=Depends(db_session)):
     back = vault.restore(s, user)         # a returning customer: bring their MT5 (and Telegram, if still kept) back
     if back["restored"]:
         services.assign_accounts(s)
-    paid = want and (want.monthly_price or want.lifetime_price) and want.key != "standard"
+    want = want if want and (want.monthly_price or want.lifetime_price) else (plan if paid_plans else None)
+    if want and not (want_billing == "lifetime" and want.lifetime_price):
+        want_billing = "monthly"
+    paid = bool(want)
     if not paid:
         notify.send_admins(f"🆕 New sign-up: {username} (Standard, free)")
     else:
@@ -99,8 +103,8 @@ async def signup(request: Request, s=Depends(db_session)):
     s.commit()
     _login(request, s, user, ip)
     if paid:
-        flash(request, f"Account created. To start {want.name}, pay us using the details below; we switch it on "
-                       f"as soon as the payment lands. You're on the free plan until then.")
+        flash(request, f"Account created. Pay for {want.name} using the details below and we'll switch copying "
+                       f"on as soon as the payment lands. You can add your MT5 account and pick your groups now.")
         return redirect("/plan")
     if back["restored"]:
         flash(request, "Welcome back! We've reconnected the MT5 account{} you had before — check they're still "

@@ -186,6 +186,11 @@ def events_for_account(s, account: Account, limit: int = 50) -> list[Event]:
     if account.event_cursor < 0:
         account.event_cursor = s.scalar(select(func.max(Event.id))) or 0
         return []
+    if awaiting_payment(account.user):
+        # signed up but not paid: nothing is copied, and nothing piles up to fire the moment they pay
+        last = s.scalar(select(func.max(Event.id))) or 0
+        account.event_cursor = max(account.event_cursor, last)
+        return []
     src = account_source_ids(s, account.id)
     q = select(Event).where(Event.id > account.event_cursor, or_(
         Event.account_id == account.id,
@@ -206,6 +211,11 @@ def events_for_account(s, account: Account, limit: int = 50) -> list[Event]:
         delivered = True
         out.append(e)
     return out
+
+
+def awaiting_payment(user: User | None) -> bool:
+    """Signed up but not paid yet: they can set up their MT5 and groups, nothing is copied."""
+    return user is not None and user.billing == "unpaid"
 
 
 # ------------------------------------------------------------ private VIP groups

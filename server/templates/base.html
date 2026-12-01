@@ -35,6 +35,7 @@
   </header>
   <main class="main">
     {% if not user.email %}<div class="flash warn">Add your email in <a href="/plan">Plan &amp; login</a> so we can send payment reminders and support replies.</div>{% endif %}
+    {% if user.billing == "unpaid" %}<div class="flash warn"><b>Copying starts when your payment is confirmed.</b> Set up your MT5 account and groups now; <a href="/plan">how to pay</a>.</div>{% endif %}
     {% if user.status == "payment_check" %}<div class="flash warn">We're checking your monthly payment. Copying keeps running in the meantime.</div>{% endif %}
     {{ m.flashes(flashes) }}
     {% block content %}{% endblock %}

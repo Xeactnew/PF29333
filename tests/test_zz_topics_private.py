@@ -426,3 +426,51 @@ def test_split_editor_on_the_settings_page(browser):
         assert (st["tp_target"], st["tp_partials"], st["runner_pct"], st["runner_trail_pips"]) == \
             ("partials", "67,33", 25.0, 40.0)
     assert "split 50/25/25 with a runner" in browser.get(f"/accounts/{aid}").text
+
+
+# ------------------------------------------------------------ Dec 2026: £30 / £50 / £70, pay before copying
+
+def test_new_prices_and_standard_can_link_two_groups():
+    with SessionLocal() as s:
+        plans = {p.key: p for p in s.query(Plan)}
+        assert [(plans[k].monthly_price, plans[k].lifetime_price) for k in ("standard", "pro", "extreme")] == \
+            [(30, 0), (50, 0), (70, 0)]
+        assert plans["standard"].features["max_channels"] == 2
+
+
+def test_signup_waits_for_payment_before_copying(app, browser):
+    security._attempts.clear()
+    notify.take_all()
+    r = browser.post("/signup", {"username": "newpayer", "password": "password123", "email": "np@example.com",
+                                 "plan": "pro", "billing": "lifetime"})
+    assert "Copying starts when your payment is confirmed" in r.text and "how to pay" in r.text
+    with SessionLocal() as s:
+        u = s.query(User).filter_by(username="newpayer").one()
+        assert u.billing == "unpaid" and u.plan.key == "standard"
+        from server.db import UpgradeRequest
+        req = s.query(UpgradeRequest).filter_by(user_id=u.id).one()
+        assert (req.plan.key, req.billing) == ("pro", "monthly")                # monthly only now
+        acc = Account(user_id=u.id, login="9001", server="Demo", password_enc="x", settings={}, event_cursor=0)
+        s.add(acc)
+        s.flush()
+        services.ensure_default_sources(s, acc)
+        s.commit()
+        aid, rid = acc.id, req.id
+    assert any("Plan request" in i["text"] and "£50/month" in i["text"] for i in notify.take_all())
+    runtime.save(tg_vip_chats=[str(KD)], vip_open=[str(KD)])
+    _vip_signal(KD, "Fx by KD VIP", 99001)
+    assert _events(aid) == []                                     # set up, but nothing copies before paying
+    from server import billing
+    billing.answer_request(rid, True, "admin")
+    with SessionLocal() as s:
+        assert s.get(User, s.get(Account, aid).user_id).billing == "monthly"
+    sid = _vip_signal(KD, "Fx by KD VIP", 99002)
+    assert _events(aid) == [sid]                                  # paid: copying, and nothing old fires
+    assert "Copying starts when" not in browser.get("/dashboard").text
+
+
+def test_free_standard_signup_page_shows_prices(browser):
+    page = browser.get("/signup").text
+    assert "Standard (£30/mo)" in page and "(free)" not in page and "Once, for life" not in page
+    home = browser.get("/").text
+    assert "Start free" not in home and "£30" in home and "once for lifetime" not in home

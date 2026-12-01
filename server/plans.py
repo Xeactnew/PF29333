@@ -27,16 +27,16 @@ UNLIMITED = 999
 
 DEFAULT_PLANS = [
     {
-        "key": "standard", "name": "Standard", "monthly_price": 0, "lifetime_price": 0, "sort": 1,
+        "key": "standard", "name": "Standard", "monthly_price": 30, "lifetime_price": 0, "sort": 1,
         "features": {
-            "max_accounts": 1, "max_channels": 0, "max_layers": 1,
+            "max_accounts": 1, "max_channels": 2, "max_layers": 1,
             "manual_signals": True, "breakeven": True, "risk_modes": False,
             "daily_limits": False, "news_protection": False, "signal_filters": False,
             "smart_entry": False, "tp_control": False, "group_optimise": False,
         },
     },
     {
-        "key": "pro", "name": "Pro", "monthly_price": 49, "lifetime_price": 299, "sort": 2,
+        "key": "pro", "name": "Pro", "monthly_price": 50, "lifetime_price": 0, "sort": 2,
         "features": {
             "max_accounts": 3, "max_channels": 5, "max_layers": 5,
             "manual_signals": True, "breakeven": True, "risk_modes": True,
@@ -45,7 +45,7 @@ DEFAULT_PLANS = [
         },
     },
     {
-        "key": "extreme", "name": "Extreme", "monthly_price": 99, "lifetime_price": 599, "sort": 3,
+        "key": "extreme", "name": "Extreme", "monthly_price": 70, "lifetime_price": 0, "sort": 3,
         "features": {
             "max_accounts": 10, "max_channels": UNLIMITED, "max_layers": 10,
             "manual_signals": True, "breakeven": True, "risk_modes": True,

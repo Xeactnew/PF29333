@@ -22,7 +22,7 @@
 {% macro plan_tag(plan) -%}<span class="plan-tag {{ plan.key }}">{{ plan.name }}</span>{%- endmacro %}
 
 {% macro billing(u) -%}
-{% if u.billing == "monthly" %}Monthly, paid to {{ u.paid_until|date }}{% elif u.billing == "lifetime" %}Lifetime{% else %}Free{% endif %}
+{% if u.billing == "monthly" %}Monthly, paid to {{ u.paid_until|date }}{% elif u.billing == "lifetime" %}Lifetime{% elif u.billing == "unpaid" %}Waiting for payment{% else %}Free{% endif %}
 {%- endmacro %}
 
 {% macro signal_row(sig, updates=[], controls=None, extra=None) -%}

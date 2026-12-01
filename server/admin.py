@@ -128,7 +128,7 @@ def users(request: Request, s=Depends(db_session)):
 
 
 def _billing_from_form(form) -> tuple[str, datetime | None]:
-    billing = form.get("billing") if form.get("billing") in ("free", "monthly", "lifetime") else "free"
+    billing = form.get("billing") if form.get("billing") in ("free", "monthly", "lifetime", "unpaid") else "free"
     paid_until = None
     if billing == "monthly" and form.get("paid_until"):
         try:

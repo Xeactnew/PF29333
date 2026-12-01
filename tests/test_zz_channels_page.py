@@ -89,5 +89,6 @@ def test_not_linked_and_free_plan_empty_states(app, browser):
     b.get("/login")
     b.post("/login", {"username": "chanfree", "password": "password123"})
     page = b.get("/channels").text
-    assert "Copy your own Telegram channels" in page and "See Pro and Extreme" in page
+    # Dec 2026: Standard customers can link their Telegram and copy up to 2 of their own groups
+    assert "See Pro and Extreme" not in page and "United Kingdom (+44)" in page
     assert "Add an MT5 account" in page                                       # no accounts yet

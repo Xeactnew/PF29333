@@ -86,6 +86,13 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
   `tp_partials` (TP shares, largest-remainder to 100) + `runner_pct`; `plans.split_view` shows them back (template
   global). Works per account and per group (`GROUP_PLAN_KEYS` / worker `PLAN_KEYS` include tp_partials,
   runner_pct, runner_trail_pips). The worker's `partial_plan` is unchanged.
+- **Prices and paying first (1.3.39, owner, Dec 2026):** Standard £30, Pro £50, Extreme £70 a month, no lifetime
+  (old lifetime customers keep theirs); Standard can link Telegram + 2 own groups. One-off migration `prices_v2`
+  in `db.seed`. Sign-up → billing **"unpaid"** on Standard + a monthly request for the chosen plan (admin bot
+  Paid/Decline). `services.awaiting_payment`: `events_for_account` returns nothing and moves the cursor to the
+  newest event (nothing fires when they pay); banner "Copying starts when your payment is confirmed". Paid →
+  `set_plan` → monthly. Admin billing choices: Waiting for payment / Monthly / Lifetime / Free (no charge);
+  existing "free" users keep copying.
 - Add-account / login forms: Broker → Server dropdowns (`brokers.choices` + `_macros.server_picker`),
   "isn't listed" opens a typed box; without JavaScript only the typed box shows.
 - **Plain words for customers** (owner: "easy enough for a 10 year old"): say "signal" not "call", "Ready" not
@@ -138,7 +145,7 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
 - `update_vps.ps1` / `setup_vps.ps1`: install/update on Windows (robocopy; keeps data, accounts, logs, signals, mt5-base).
 
 ## Working on it
-- Tests: `python -m pytest -q` (all must pass; currently 224). Worker tests use `tests/fake_mt5.py`.
+- Tests: `python -m pytest -q` (all must pass; currently 227). Worker tests use `tests/fake_mt5.py`.
 - Before packaging: `python tools/build_assets.py [path-to-esbuild]` (needs esbuild; icons need Chrome + playwright).
 - Version lives in three places: `server/system.py`, `node/worker.py`, `node/node_agent.py` (`VERSION = "x.y.z"`).
 - Release: push to `main`, then the owner uses **Update from GitHub** (Admin → System → Check for updates →
