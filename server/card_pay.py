@@ -30,6 +30,9 @@ GRACE = timedelta(days=1)          # a renewal a few hours late doesn't stop cop
 # Stripe's product tax category: software as a service, personal use. Stripe needs one on every product when the
 # account uses Managed Payments (Stripe sells on our behalf and handles VAT / sales tax), and uses it for Stripe Tax.
 TAX_CODE = "txcd_10103000"
+# Managed Payments (on by default on the owner's account) needs 2025-03-31.basil or later. Basil moved an
+# invoice's subscription under parent.subscription_details, which _sub_of already reads.
+API_VERSION = "2025-03-31.basil"
 router = APIRouter()
 
 
@@ -121,7 +124,7 @@ def stripe_request(method: str, path: str, params: dict | None = None, key: str 
     data = urllib.parse.urlencode(form_encode(params or {})).encode() if params and method != "GET" else None
     url = API + path + (("?" + urllib.parse.urlencode(form_encode(params))) if params and method == "GET" else "")
     req = urllib.request.Request(url, data=data, method=method,
-                                 headers={"Authorization": f"Bearer {key}", "Stripe-Version": "2024-06-20"})
+                                 headers={"Authorization": f"Bearer {key}", "Stripe-Version": API_VERSION})
     from .github_update import _ssl_context
     try:
         with urllib.request.urlopen(req, timeout=20, context=_ssl_context()) as r:
@@ -157,6 +160,7 @@ def checkout_url(user: User, plan: Plan) -> str:
             "currency": CURRENCIES.get(plan.currency, "gbp"),
             "unit_amount": int(round(float(plan.monthly_price) * 100)),
             "recurring": {"interval": "month"},
+            "tax_behavior": "inclusive",            # £30 means £30: any VAT comes out of it, not on top
             "product_data": {"name": f"{config.SITE_NAME} {plan.name} (monthly)", "tax_code": TAX_CODE}}}],
         "client_reference_id": str(user.id),
         "metadata": meta,

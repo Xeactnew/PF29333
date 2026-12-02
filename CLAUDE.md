@@ -113,6 +113,9 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
   `POST /plan/card/manage` → Stripe customer portal. User columns stripe_customer / stripe_sub / stripe_status.
   1.3.43: every product carries tax code `txcd_10103000` (SaaS, personal use): the owner's Stripe account has
   Managed Payments on by default, which refuses Checkout without a product tax code.
+  1.3.44: Stripe-Version `card_pay.API_VERSION` = 2025-03-31.basil (Managed Payments refuses older versions;
+  basil moved invoice.subscription under parent, `_sub_of` reads both) and prices are `tax_behavior` inclusive
+  (the advertised £30 is what the customer pays; VAT comes out of it).
 - Add-account / login forms: Broker → Server dropdowns (`brokers.choices` + `_macros.server_picker`),
   "isn't listed" opens a typed box; without JavaScript only the typed box shows.
 - **Plain words for customers** (owner: "easy enough for a 10 year old"): say "signal" not "call", "Ready" not

@@ -100,6 +100,8 @@ def test_customer_pays_by_card_and_copying_starts(stripe, browser):
     item = params["line_items"][0]["price_data"]
     assert (item["unit_amount"], item["currency"], item["recurring"]["interval"]) == (5000, "gbp", "month")
     assert item["product_data"]["tax_code"] == "txcd_10103000"            # Stripe's Managed Payments needs it
+    assert item["tax_behavior"] == "inclusive"                             # the advertised price is what they pay
+    assert card_pay.API_VERSION >= "2025-03-31"                            # Managed Payments needs basil or later
     assert params["client_reference_id"] == str(uid) and params["metadata"]["plan"] == "pro"
     assert params["success_url"] == "https://pipsfarmer.example/plan?card=done"
     notify.take_all()
