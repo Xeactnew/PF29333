@@ -98,6 +98,9 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
   `instant_set`, `default_sl_pips`. A customer's "on" beats the house rule `wait_for_zone`. The account-wide
   `instant_entry` moved out of "More options" to the top of "Which signals to copy". `data-when` reads checkboxes
   as on/off.
+- **Restart loop fix (1.3.41):** a "restart" command (login details changed) is now confirmed to the website
+  (`Worker.ack_before_restart`) before the worker exits with code 3; before, every new worker got the same
+  restart again (account 8: 566 restarts on 1-2 Dec 2026; account 3 on 23 Nov).
 - Add-account / login forms: Broker → Server dropdowns (`brokers.choices` + `_macros.server_picker`),
   "isn't listed" opens a typed box; without JavaScript only the typed box shows.
 - **Plain words for customers** (owner: "easy enough for a 10 year old"): say "signal" not "call", "Ready" not
@@ -150,7 +153,7 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
 - `update_vps.ps1` / `setup_vps.ps1`: install/update on Windows (robocopy; keeps data, accounts, logs, signals, mt5-base).
 
 ## Working on it
-- Tests: `python -m pytest -q` (all must pass; currently 230). Worker tests use `tests/fake_mt5.py`.
+- Tests: `python -m pytest -q` (all must pass; currently 231). Worker tests use `tests/fake_mt5.py`.
 - Before packaging: `python tools/build_assets.py [path-to-esbuild]` (needs esbuild; icons need Chrome + playwright).
 - Version lives in three places: `server/system.py`, `node/worker.py`, `node/node_agent.py` (`VERSION = "x.y.z"`).
 - Release: push to `main`, then the owner uses **Update from GitHub** (Admin → System → Check for updates →

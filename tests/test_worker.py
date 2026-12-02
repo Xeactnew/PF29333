@@ -462,3 +462,30 @@ def test_a_group_can_enter_quick_signals_at_once_or_wait(rig):
     api.push("signal", signal={**quick, "id": 2, "group": "-8", "side": "sell"})              # the account: wait
     w.step()
     assert len(mt5.positions) == 1 and any("waiting for the group to post a stop loss" in n for n in w.notes)
+
+
+def test_a_restart_is_confirmed_so_the_next_worker_doesnt_restart_again(rig):
+    """1-2 Dec 2026: account 8's worker restarted 566 times. The website kept re-sending "restart" because the
+    worker exited before confirming it."""
+    mt5, api, w, clock = rig
+
+    class Server:                                   # like the real one: unconfirmed events are sent again
+        def __init__(self):
+            self.events, self.cursor = [], 0
+
+        def poll(self, body):
+            if body.get("ack"):
+                self.cursor = max(self.cursor, body["ack"])
+            return {"copy_enabled": True, "settings": api.settings, "news": [],
+                    "events": [e for e in self.events if e["id"] > self.cursor]}
+
+    srv = Server()
+    srv.events = [{"id": 41, "kind": "command", "command": {"name": "restart"}},
+                  {"id": 42, "kind": "signal", "signal": SIG}]
+    w.api.poll = srv.poll
+    w.poll_server(force_report=True)
+    assert w.restart_requested and not mt5.positions        # the signal waits for the restarted worker
+    w.ack_before_restart()
+    assert srv.cursor == 41
+    w2_events = srv.poll({})["events"]
+    assert [e["id"] for e in w2_events] == [42]             # the new worker gets the signal, not the restart again

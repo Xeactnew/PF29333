@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trade_logic as tl  # noqa: E402
 
 MAGIC = 770077
-VERSION = "1.3.40"
+VERSION = "1.3.41"
 RECONNECT_AFTER = 120           # seconds MT5 may be off the broker before we log in again ourselves
 SL_WAIT_MIN = 30                # how long a signal without a stop loss waits for the group to post one
 FIRST_START_TIMEOUT = 300_000   # a brand-new MT5 copy compiles its examples and updates itself first
@@ -1415,6 +1415,8 @@ class Worker:
                         self.close_everything("requested from the website")
                     elif cmd == "restart":
                         self.restart_requested = True
+                        last = ev["id"]
+                        break               # later events go to the restarted worker
                     elif cmd == "export_prices":
                         self.export_prices(int(ev["command"].get("days", 90)))
             except Exception as e:  # noqa: BLE001
@@ -1436,6 +1438,17 @@ class Worker:
         resp = self.api.poll(body)
         self.pending_ack = None
         self.apply_poll(resp)
+
+    def ack_before_restart(self) -> None:
+        """Tell the website the restart was received before this worker exits. Without it the next worker gets
+        the same "restart" again and exits too, over and over (account 8, 1-2 Dec 2026: 566 restarts)."""
+        if self.pending_ack is None:
+            return
+        try:
+            self.api.poll({"ack": self.pending_ack})
+            self.pending_ack = None
+        except Exception as e:  # noqa: BLE001
+            log.warning("couldn't confirm the restart: %s", e)
 
     def export_prices(self, days: int = 90) -> int:
         """Research: send M1 candles from MT5's history to the website, a week at a time.
@@ -1492,6 +1505,7 @@ class Worker:
                 except Exception:  # noqa: BLE001
                     pass
                 if self.restart_requested:
+                    self.ack_before_restart()
                     return 3
                 if self.unknown_server and self.library_has_more():
                     break                    # another account on this VPS just learned more brokers
@@ -1523,6 +1537,7 @@ class Worker:
                 log.exception("loop")
                 time.sleep(min(30, 2 * errors))
             if self.restart_requested:
+                self.ack_before_restart()
                 self.mt5.shutdown()
                 return 3
             time.sleep(0.5)
