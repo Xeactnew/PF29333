@@ -67,6 +67,10 @@ class User(Base):
     tg_member_chats: Mapped[list] = mapped_column(JSON, default=list)   # chat ids on their own Telegram (last check)
     # VIP groups an admin turned on for this customer (groups open to everyone need no grant)
     vip_grants: Mapped[list] = mapped_column(JSON, default=list)
+    # card payments (Stripe): their customer and current monthly subscription
+    stripe_customer: Mapped[str] = mapped_column(String(64), default="")
+    stripe_sub: Mapped[str] = mapped_column(String(64), default="")
+    stripe_status: Mapped[str] = mapped_column(String(16), default="")      # active / failing / cancelled
     # access time limit set by an admin (None = no limit); the account closes by itself when it passes
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reminders_sent: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -135,6 +139,14 @@ class Source(Base):
     topics: Mapped[dict] = mapped_column(JSON, default=dict)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class StripeEvent(Base):
+    """Card payment events already handled (Stripe can send the same one more than once)."""
+    __tablename__ = "stripe_events"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(64), default="")
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class AccountSource(Base):

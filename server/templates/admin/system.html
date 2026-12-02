@@ -17,6 +17,39 @@
   {% if update_log %}<h3 style="margin-top:18px">Last update</h3><pre class="log">{{ update_log }}</pre>{% endif %}
 </section>
 
+<section class="panel" id="card">
+  <div class="panel-head"><h2>Card payments (Stripe)</h2>
+    {% if card.on %}<span class="pill online">On{% if card.mode == "test" %} · test mode{% endif %}</span>{% elif card.has_key %}<span class="pill waiting">Off</span>{% else %}<span class="pill">Not set up</span>{% endif %}</div>
+  <p class="muted">Customers pay monthly by card on Stripe's own page. Their plan switches on by itself, renews each month, and they can change their card or cancel themselves. Crypto and bank transfer keep working too.</p>
+  <details {{ 'open' if not card.on }}><summary><b>How to set it up</b> (5 minutes)</summary>
+    <ol class="steps">
+      <li>In Stripe, open <b>Developers → API keys</b> and copy the <b>Secret key</b> (starts <code>sk_live_</code>). Try it in test mode first with the <code>sk_test_</code> key if you like.</li>
+      <li>Open <b>Developers → Webhooks → Add endpoint</b>. Endpoint URL: <code class="mono">{{ card.webhook_url }}</code></li>
+      <li>Under <b>Select events</b>, pick: <code>checkout.session.completed</code>, <code>invoice.paid</code>, <code>invoice.payment_failed</code>, <code>customer.subscription.deleted</code>. Save it.</li>
+      <li>On that endpoint's page, reveal the <b>Signing secret</b> (starts <code>whsec_</code>) and copy it.</li>
+      <li>Open <b>Settings → Billing → Customer portal</b> and press <b>Save</b> (that's the page where customers change their card or cancel).</li>
+      <li>Paste both below, save, then press <b>Turn card payments on</b>.</li>
+    </ol>
+  </details>
+  <form method="post" action="/admin/system/card" autocomplete="off">
+    {{ m.csrf_field(csrf) }}
+    <div class="fields">
+      <div class="field"><label for="ck">Secret key</label><input id="ck" name="secret_key" type="password" autocomplete="off" placeholder="{{ 'saved ····' ~ card.key_hint ~ ' (leave blank to keep)' if card.has_key else 'sk_live_…' }}"></div>
+      <div class="field"><label for="cw">Webhook signing secret</label><input id="cw" name="webhook_secret" type="password" autocomplete="off" placeholder="{{ 'saved (leave blank to keep)' if card.has_webhook else 'whsec_…' }}"></div>
+    </div>
+    <button class="btn primary" type="submit" name="action" value="save">Save</button>
+  </form>
+  {% if card.has_key %}
+  <div class="row-btns" style="margin-top:12px">
+    {% if card.switch %}<form method="post" action="/admin/system/card">{{ m.csrf_field(csrf) }}<button class="btn" name="action" value="off" data-confirm="Turn card payments off? Customers already paying by card keep being charged until they cancel.">Turn card payments off</button></form>
+    {% else %}<form method="post" action="/admin/system/card">{{ m.csrf_field(csrf) }}<button class="btn primary" name="action" value="on">Turn card payments on</button></form>{% endif %}
+    <form method="post" action="/admin/system/card">{{ m.csrf_field(csrf) }}<button class="btn" name="action" value="check">Check the key</button></form>
+    <form method="post" action="/admin/system/card">{{ m.csrf_field(csrf) }}<button class="btn" name="action" value="remove" data-confirm="Remove the Stripe keys and turn card payments off?">Remove keys</button></form>
+  </div>
+  {% endif %}
+  {% if card.last_event %}<p class="muted" style="font-size:13px;margin-top:10px">Last message from Stripe: {{ card.last_event }}</p>{% endif %}
+</section>
+
 <section class="panel" id="github">
   <h2>Update from GitHub</h2>
   <p class="muted">Install the latest version straight from <code>{{ gh_repo }}</code> (main branch), no zip needed. Uses the same safe install as an upload: database backed up first, trades stay open.</p>

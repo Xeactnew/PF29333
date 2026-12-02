@@ -1096,7 +1096,56 @@ def system_page(request: Request, s=Depends(db_session)):
         gh_installed=gh.installed_commit(), gh_repo=gh.REPO, gh_mode=_update_mode(s),
         public_url=runtime.public_url(), values=values, backups=backups, is_windows=system.IS_WINDOWS,
         server_log=system.tail(system.LOG_DIR / "server.log", 80), admins=list(s.scalars(select(Admin))),
-        icon_v=_icon_version(), icon_custom=_icon_custom(), protection=_protection(s), research=_research()))
+        icon_v=_icon_version(), icon_custom=_icon_custom(), protection=_protection(s), research=_research(),
+        card=_card_status(s)))
+
+
+def _card_status(s) -> dict:
+    from . import card_pay
+    return card_pay.status(s)
+
+
+@router.post("/system/card")
+async def system_card(request: Request, s=Depends(db_session)):
+    """Card payments (Stripe): save / remove the keys, switch on or off, check the key."""
+    admin = current_admin(request, s)
+    form = await form_data(request)
+    from . import card_pay
+    action = form.get("action", "save")
+    if action == "remove":
+        card_pay.remove_keys()
+        services.log(s, "card_keys_removed", None, "", admin.username)
+        s.commit()
+        flash(request, "Stripe keys removed. Card payments are off.")
+        return redirect("/admin/system#card")
+    if action in ("on", "off"):
+        st = card_pay.status(s)
+        if action == "on" and not (st["has_key"] and st["has_webhook"]):
+            flash(request, "Save the secret key and the webhook signing secret first.", "err")
+            return redirect("/admin/system#card")
+        if action == "on":
+            err = card_pay.check_key()
+            if err:
+                flash(request, f"Stripe didn't accept the key: {err}", "err")
+                return redirect("/admin/system#card")
+        set_setting(s, "card_on", action == "on")
+        services.log(s, f"card_{action}", None, "", admin.username)
+        s.commit()
+        flash(request, "Card payments are on: customers see “Pay by card” on the Plan page." if action == "on"
+              else "Card payments are off. Existing card customers keep being charged until they cancel in Stripe.")
+        return redirect("/admin/system#card")
+    if action == "check":
+        err = card_pay.check_key()
+        flash(request, f"Stripe didn't accept the key: {err}" if err else "The key works.", "err" if err else "ok")
+        return redirect("/admin/system#card")
+    err = card_pay.save_keys(str(form.get("secret_key", "")), str(form.get("webhook_secret", "")))
+    if err:
+        flash(request, err, "err")
+        return redirect("/admin/system#card")
+    services.log(s, "card_keys_saved", None, "", admin.username)
+    s.commit()
+    flash(request, "Saved. Press “Turn card payments on” when you're ready.")
+    return redirect("/admin/system#card")
 
 
 def _research() -> dict:

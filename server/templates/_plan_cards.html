@@ -29,8 +29,13 @@
     <div class="plan-actions">
       {% if choose is defined and choose %}
         {% if not (current_plan_id is defined and current_plan_id == p.id and user.billing in ("lifetime", "monthly", "free")) %}
+        {% if card is defined and card.on and p.monthly_price %}
+        <form method="post" action="/plan/card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ p.key }}">
+          <button class="btn primary" type="submit">Pay {{ p.currency }}{{ '%g'|format(p.monthly_price) }}/month by card</button>
+        </form>
+        {% endif %}
         <form method="post" action="/plan/request"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan_id" value="{{ p.id }}">
-          {% if p.monthly_price %}<button class="btn {{ 'primary' if p.key == 'pro' }}" name="billing" value="monthly">{{ "Pay for this plan" if current_plan_id is defined and current_plan_id == p.id else "Get " ~ p.name }}</button>{% endif %}
+          {% if p.monthly_price %}<button class="btn {{ 'primary' if p.key == 'pro' and not (card is defined and card.on) }}" name="billing" value="monthly">{{ "Pay by crypto or bank" if card is defined and card.on else ("Pay for this plan" if current_plan_id is defined and current_plan_id == p.id else "Get " ~ p.name) }}</button>{% endif %}
           {% if p.lifetime_price %}<button class="btn" name="billing" value="lifetime">Get lifetime</button>{% endif %}
         </form>
         {% endif %}

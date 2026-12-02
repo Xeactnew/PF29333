@@ -1058,12 +1058,60 @@ def plan_page(request: Request, s=Depends(db_session)):
                                                     UpgradeRequest.status == "pending"))
     plans = _plans(s)
     top = bool(plans) and user.plan_id == max(plans, key=lambda p: (p.monthly_price or 0, p.lifetime_price or 0)).id
-    from . import customer_alerts, runtime
+    from . import card_pay, customer_alerts, runtime
+    card = card_pay.status(s)
+    if request.query_params.get("card") == "done":
+        flash(request, "Thanks! Your card payment went through. Your plan switches on within a minute "
+                       "(refresh this page if it hasn't yet).")
+    elif request.query_params.get("card") == "cancelled":
+        flash(request, "Card payment cancelled. Nothing was charged.", "err")
     return render(request, "plan.html", {"user": user, "plans": plans, "pending": pending, "choose": True, "top": top,
+                                         "card": card,
                                          "contact_text": get_setting(s, "contact_text"),
                                          "contact_link": get_setting(s, "contact_link"),
                                          "alerts_ready": bool(runtime.bot_username()),
                                          "alert_prefs": customer_alerts.prefs(user)})
+
+
+@router.post("/plan/card")
+async def plan_card(request: Request, s=Depends(db_session)):
+    """Pay for a plan by card on Stripe's own page (monthly, renews by itself)."""
+    user = current_user(request, s)
+    form = await form_data(request)
+    from . import card_pay
+    if not card_pay.status(s)["on"]:
+        flash(request, "Card payments aren't available yet. Please pay by crypto or bank transfer.", "err")
+        return redirect("/plan")
+    plan = s.scalar(select(Plan).where(Plan.key == str(form.get("plan", ""))))
+    if not plan or not plan.monthly_price:
+        flash(request, "Pick a plan first.", "err")
+        return redirect("/plan")
+    if user.stripe_status in ("active", "failing") and user.plan_id == plan.id and user.billing == "monthly":
+        flash(request, f"You already pay for {plan.name} by card. Use \"Change card or cancel\" below.")
+        return redirect("/plan")
+    try:
+        url = card_pay.checkout_url(user, plan)
+    except card_pay.CardError as e:
+        flash(request, f"Card payment couldn't start: {e}", "err")
+        return redirect("/plan")
+    services.log(s, "card_checkout", user.id, plan.name, user.username)
+    s.commit()
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url, status_code=303)
+
+
+@router.post("/plan/card/manage")
+async def plan_card_manage(request: Request, s=Depends(db_session)):
+    user = current_user(request, s)
+    await form_data(request)
+    from . import card_pay
+    try:
+        url = card_pay.portal_url(user)
+    except card_pay.CardError as e:
+        flash(request, f"Couldn't open the card page: {e}", "err")
+        return redirect("/plan")
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url, status_code=303)
 
 
 @router.post("/profile/alerts/link")

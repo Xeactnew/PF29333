@@ -101,6 +101,16 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
 - **Restart loop fix (1.3.41):** a "restart" command (login details changed) is now confirmed to the website
   (`Worker.ack_before_restart`) before the worker exits with code 3; before, every new worker got the same
   restart again (account 8: 566 restarts on 1-2 Dec 2026; account 3 on 23 Nov).
+- **Card payments (1.3.42, Stripe, `server/card_pay.py`, no Stripe package):** owner pastes the secret key
+  (sk_/rk_, live or test) + webhook signing secret in Admin → System → Card payments (encrypted, last 4 shown),
+  then "Turn card payments on" (checks the key). Plan page / plan cards / waiting-for-payment panel get
+  "Pay £X/month by card" → `POST /plan/card` → Stripe Checkout (subscription, inline `price_data`, metadata
+  user_id + plan). Webhook `POST /stripe/webhook` (signature checked, each event once via table
+  `stripe_events`): checkout.session.completed → `set_plan` monthly + approves the pending request (+ cancels an
+  older subscription on a plan change); invoice.paid → paid_until = period end + 1 day (subscription read from
+  the invoice or `parent.subscription_details`); invoice.payment_failed → "failing" + admin/customer told;
+  customer.subscription.deleted → "cancelled" (plan runs to paid_until, then the normal renewal question).
+  `POST /plan/card/manage` → Stripe customer portal. User columns stripe_customer / stripe_sub / stripe_status.
 - Add-account / login forms: Broker → Server dropdowns (`brokers.choices` + `_macros.server_picker`),
   "isn't listed" opens a typed box; without JavaScript only the typed box shows.
 - **Plain words for customers** (owner: "easy enough for a 10 year old"): say "signal" not "call", "Ready" not
@@ -153,7 +163,7 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
 - `update_vps.ps1` / `setup_vps.ps1`: install/update on Windows (robocopy; keeps data, accounts, logs, signals, mt5-base).
 
 ## Working on it
-- Tests: `python -m pytest -q` (all must pass; currently 231). Worker tests use `tests/fake_mt5.py`.
+- Tests: `python -m pytest -q` (all must pass; currently 239). Worker tests use `tests/fake_mt5.py`.
 - Before packaging: `python tools/build_assets.py [path-to-esbuild]` (needs esbuild; icons need Chrome + playwright).
 - Version lives in three places: `server/system.py`, `node/worker.py`, `node/node_agent.py` (`VERSION = "x.y.z"`).
 - Release: push to `main`, then the owner uses **Update from GitHub** (Admin → System → Check for updates →

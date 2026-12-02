@@ -94,6 +94,8 @@ def create_app() -> FastAPI:
     app.include_router(customer.router)
     app.include_router(admin.router)
     app.include_router(api.router)
+    from . import card_pay
+    app.include_router(card_pay.router)
 
     @app.exception_handler(Redirect)
     async def _redirect(request: Request, exc: Redirect):
