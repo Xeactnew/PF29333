@@ -93,6 +93,11 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
   newest event (nothing fires when they pay); banner "Copying starts when your payment is confirmed". Paid →
   `set_plan` → monthly. Admin billing choices: Waiting for payment / Monthly / Lifetime / Free (no charge);
   existing "free" users keep copying.
+- **Quick signals per group (1.3.40, owner):** each group's card has "Quick signals from this group" (select
+  `instant`: "" same as account / on / off + `default_sl_pips` when on) → `groups[key]` `instant_entry`,
+  `instant_set`, `default_sl_pips`. A customer's "on" beats the house rule `wait_for_zone`. The account-wide
+  `instant_entry` moved out of "More options" to the top of "Which signals to copy". `data-when` reads checkboxes
+  as on/off.
 - Add-account / login forms: Broker → Server dropdowns (`brokers.choices` + `_macros.server_picker`),
   "isn't listed" opens a typed box; without JavaScript only the typed box shows.
 - **Plain words for customers** (owner: "easy enough for a 10 year old"): say "signal" not "call", "Ready" not
@@ -145,7 +150,7 @@ node "VPS 1"). Live site: pipsfarmer.com (Cloudflare tunnel → 127.0.0.1:8000, 
 - `update_vps.ps1` / `setup_vps.ps1`: install/update on Windows (robocopy; keeps data, accounts, logs, signals, mt5-base).
 
 ## Working on it
-- Tests: `python -m pytest -q` (all must pass; currently 227). Worker tests use `tests/fake_mt5.py`.
+- Tests: `python -m pytest -q` (all must pass; currently 230). Worker tests use `tests/fake_mt5.py`.
 - Before packaging: `python tools/build_assets.py [path-to-esbuild]` (needs esbuild; icons need Chrome + playwright).
 - Version lives in three places: `server/system.py`, `node/worker.py`, `node/node_agent.py` (`VERSION = "x.y.z"`).
 - Release: push to `main`, then the owner uses **Update from GitHub** (Admin → System → Check for updates →

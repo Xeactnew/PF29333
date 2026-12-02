@@ -143,6 +143,18 @@
             <div class="field"><label>Risk ({{ cur or "money" }})</label><input name="risk_amount" type="number" step="1" min="0.01" value="{{ g.cfg.risk_amount or settings.risk_amount }}" {{ 'disabled' if 'risk_amount' in locked }}></div>
             <div class="field"><label>Layers</label><input name="layers" type="number" min="1" max="{{ max_layers }}" step="1" value="{{ g.cfg.layers or settings.layers }}"></div>
           </div>
+          <p class="about" style="margin-top:12px"><b>Quick signals from this group</b></p>
+          <div class="fields">
+            <div class="field"><label for="gi{{ loop.index }}">"BUY NOW" / "SELL NOW" with no stop loss or TP yet</label>
+              <div class="hint" style="margin:-2px 0 6px">"Enter straight away" gets in at once with a safety stop, then puts in the group's stop loss and TPs when it posts them.</div>
+              <select id="gi{{ loop.index }}" name="instant">
+                <option value="" {{ 'selected' if not g.cfg.instant_set }}>Same as my account ({{ "straight away" if settings.instant_entry else "wait" }})</option>
+                <option value="on" {{ 'selected' if g.cfg.instant_set and g.cfg.instant_entry }}>Enter straight away</option>
+                <option value="off" {{ 'selected' if g.cfg.instant_set and not g.cfg.instant_entry }}>Wait for the stop loss</option>
+              </select>{% if g.opt.on and g.opt.wait_zone and not g.cfg.instant_set %}<div class="hint">Optimised copying waits for this group's zone; pick "Enter straight away" to go in at once instead.</div>{% endif %}</div>
+            <div class="field" data-when="instant=on"><label for="gs{{ loop.index }}">Stop loss until the group posts its own (pips)</label>
+              <input id="gs{{ loop.index }}" name="default_sl_pips" type="number" min="5" step="1" value="{{ g.cfg.default_sl_pips or settings.default_sl_pips }}"></div>
+          </div>
           <p class="about" style="margin-top:12px"><b>Take profit and breakeven for this group</b></p>
           {{ m.tp_be_fields("g" ~ loop.index, g.cfg.tp_target or "", g.cfg.tp_rr or settings.tp_rr, g.cfg.be_mode or "", g.cfg.be_pips or settings.be_pips, g.cfg.be_rr or settings.be_rr, locked, settings, split_view(g.cfg.tp_partials or settings.tp_partials, g.cfg.runner_pct if g.cfg.tp_partials else settings.runner_pct), g.cfg.runner_trail_pips if g.cfg.tp_partials else settings.runner_trail_pips) }}
           {% if g.opt.on and not g.cfg.tp_target %}<p class="hint">Optimised copying picks this group's take profit until you choose one here.</p>{% endif %}
@@ -180,7 +192,10 @@
     <details class="sec">
       <summary><b>Which signals to copy</b><small>{{ followed|length }} source{{ "s" if followed|length != 1 }} · {{ {"both": "buys and sells", "buy": "buys only", "sell": "sells only"}[settings.directions] }}</small></summary>
       <div class="sec-body">
-      <p class="about">Tick where this account's signals come from. Pro and Extreme can add their own Telegram channels on the Channels page.</p>
+      <p class="about">Tick where this account's signals come from. You can add your own Telegram channels on the Channels page.</p>
+      {{ chk("instant_entry", 'Quick signals ("BUY NOW" / "SELL NOW" with no stop loss or TP yet): enter straight away, then add the group\'s stop loss and TPs when it posts them') }}
+      <div class="fields" data-when="instant_entry=on">{{ num("default_sl_pips", "Stop loss until the group posts its own (pips)", "1", "50 pips = a $5 move in the gold price") }}</div>
+      <p class="muted" style="font-size:13px;margin:-4px 0 10px">Each group can do this differently: open its card above and use <b>Settings for this group</b>.</p>
       {% for s in sources %}<label class="check"><input type="checkbox" name="sources" value="{{ s.id }}" {{ 'checked' if s.id in followed }}> <span>{{ s.title }}</span></label>{% endfor %}
       <div class="fields">
         <div class="field"><label for="s-directions">Take buys, sells or both?</label>
@@ -265,10 +280,7 @@
         {{ chk("close_worst_entry", 'When the group says "close the worst entry": close it (or protect it at its entry if it\'s in profit) and move the rest to breakeven') }}
         {{ chk("move_entries_on_edit", "When the group changes its entry price, move the orders that haven't filled") }}
         {{ chk("tp1_from_bars", "Also check 1-minute candles for \"TP1 reached\" (catches very quick spikes)") }}
-        {{ chk("instant_entry", 'Enter "BUY NOW" / "SELL NOW" signals straight away, before the stop loss is posted') }}
-        <p class="muted" style="font-size:13px;margin:-4px 0 10px">A temporary stop loss (below) protects the trade until the group posts its real one.</p>
         {{ chk("require_sl", "Other signals with no stop loss: wait up to 30 minutes for the group to post one") }}
-        <div class="fields">{{ num("default_sl_pips", "Temporary stop loss (pips)", "1", "50 pips = a $5 move in the gold price") }}</div>
       </details>
       </div>
     </details>

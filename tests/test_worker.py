@@ -446,3 +446,19 @@ def test_each_group_has_its_own_breakeven_and_take_profit(rig):
                                "sl": 4026})                          # another group: the account's TP1 + BE
     move(rig, 4036)
     assert {x.tp for x in mt5.positions.values()} == {4067, 4047}
+
+
+def test_a_group_can_enter_quick_signals_at_once_or_wait(rig):
+    """Owner: the 'enter straight away, add SL/TP later' choice on each live group."""
+    mt5, api, w, clock = rig
+    quick = {**SIG, "entry_low": 0, "entry_high": 0, "sl": None, "tps": [], "instant": True}
+    api.settings.update(instant_entry=False, layers=1, one_trade_per_idea=False,
+                        groups={"-7": {"instant_entry": True, "instant_set": True, "default_sl_pips": 80}})
+    mt5.move(4036)
+    api.push("signal", signal={**quick, "group": "-7", "rule": {"wait_for_zone": True}})   # theirs beats the house rule
+    w.step()
+    p = next(iter(mt5.positions.values()))
+    assert abs(p.sl - (p.price_open - 8.0)) < 0.05                    # 80-pip stop until the group posts its own
+    api.push("signal", signal={**quick, "id": 2, "group": "-8", "side": "sell"})              # the account: wait
+    w.step()
+    assert len(mt5.positions) == 1 and any("waiting for the group to post a stop loss" in n for n in w.notes)

@@ -474,3 +474,30 @@ def test_free_standard_signup_page_shows_prices(browser):
     assert "Standard (£30/mo)" in page and "(free)" not in page and "Once, for life" not in page
     home = browser.get("/").text
     assert "Start free" not in home and "£30" in home and "once for lifetime" not in home
+
+
+def test_quick_signal_choice_per_group():
+    from server.plans import clean_groups
+    g = clean_groups({"-1": {"instant": "on", "default_sl_pips": "70"}, "-2": {"instant": "off"},
+                      "-3": {"instant": ""}})
+    assert g["-1"] == {"instant_entry": True, "instant_set": True, "default_sl_pips": 70.0}
+    assert g["-2"] == {"instant_entry": False, "instant_set": True} and "-3" not in g
+    assert clean_groups(g) == g                                       # saving again keeps the choice
+
+
+def test_quick_signal_option_is_easy_to_find(browser):
+    runtime.save(tg_vip_chats=[str(KD)], vip_open=[str(KD)])
+    uid, aid = _customer("quicky", plan="pro")
+    _vip_signal(KD, "Fx by KD VIP", 88001)
+    browser.get("/login")
+    browser.post("/login", {"username": "quicky", "password": "password123"})
+    page = browser.get(f"/accounts/{aid}").text
+    assert "Quick signals from this group" in page and "Enter straight away" in page and "safety stop" in page
+    assert 'data-when="instant_entry=on"' in page                     # the account-wide one, out of "More options"
+    with SessionLocal() as s:
+        csrf_page = page
+    import re as _re
+    csrf = _re.search(r'name="csrf" value="([^"]+)"', csrf_page).group(1)
+    browser.c.post(f"/accounts/{aid}/groups/{KD}", data={"csrf": csrf, "instant": "on", "default_sl_pips": "60"})
+    with SessionLocal() as s:
+        assert s.get(Account, aid).settings["groups"][str(KD)]["instant_entry"] is True

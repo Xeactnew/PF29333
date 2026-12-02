@@ -431,6 +431,7 @@ def group_opt(s, key: str, cfg: dict, plan_features: dict) -> dict:
     optimised) whether this customer's plan lets them ask us to."""
     summary = services.optimisation(s, key)
     return {"summary": summary, "on": bool(summary) and cfg.get("optimised") is not False,
+            "wait_zone": any("waits for the price range" in x for x in summary),
             "telegram": bool(re.fullmatch(r"-?\d+(:\d+)?", key)), "req": services.optimise_request(s, key),
             "can": bool(feature(plan_features, "group_optimise"))}
 
@@ -493,7 +494,7 @@ async def account_group(account_id: int, key: str, request: Request, s=Depends(d
                        **{k: form.get(k) for k in ("lot_mode", "fixed_lot", "risk_percent", "risk_amount",
                                                    "layers", "tp_target", "tp_rr", "be_mode", "be_pips", "be_rr",
                                                    "split_tp1", "split_tp2", "split_tp3", "split_runner",
-                                                   "runner_trail_pips")}}
+                                                   "runner_trail_pips", "instant", "default_sl_pips")}}
     settings["groups"] = groups
     acc.settings = clean_settings(settings)
     services.log(s, "group_settings", user.id, f"account {acc.login} group {key}", user.username, client_ip(request))

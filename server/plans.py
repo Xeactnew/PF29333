@@ -268,7 +268,7 @@ def clean_partials(raw) -> str:
 
 GROUP_KEYS = ("lot_mode", "fixed_lot", "risk_percent", "risk_amount", "layers", "tp_target")
 GROUP_PLAN_KEYS = ("tp_target", "tp_rr", "be_mode", "be_pips", "be_rr", "tp_set",
-                   "tp_partials", "runner_pct", "runner_trail_pips")   # per group, even without own size
+                   "tp_partials", "runner_pct", "runner_trail_pips", "instant_entry", "instant_set", "default_sl_pips")   # per group, even without own size
 
 
 def clean_groups(raw) -> dict:
@@ -305,6 +305,14 @@ def clean_groups(raw) -> dict:
                 c["tp_partials"], c["runner_pct"] = split if split else (
                     clean_partials(g.get("tp_partials")) or "40,30,30", _num(g.get("runner_pct"), 0.0, 0, 90))
                 c["runner_trail_pips"] = _num(g.get("runner_trail_pips"), 0.0, 0, 5000)
+        # quick "BUY NOW" signals for this group: enter at once with a temporary stop, or wait for its stop loss
+        inst = g.get("instant")
+        if inst is None and g.get("instant_set"):
+            inst = "on" if g.get("instant_entry") else "off"
+        if inst in ("on", "off"):
+            c["instant_entry"], c["instant_set"] = inst == "on", True
+            if inst == "on":
+                c["default_sl_pips"] = _num(g.get("default_sl_pips"), 50.0, 5, 2000)
         if g.get("be_mode") in BE_MODES:
             c["be_mode"] = g["be_mode"]
             if g["be_mode"] == "pips":

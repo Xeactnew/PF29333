@@ -214,7 +214,8 @@
     const [name, vals] = el.dataset.when.split("=");
     const ctl = form && form.querySelector(`[name="${name}"]`);
     if (!ctl) return;
-    const sync = () => { el.hidden = !vals.split("|").includes(ctl.value); };
+    const now = () => (ctl.type === "checkbox" ? (ctl.checked ? "on" : "off") : ctl.value);
+    const sync = () => { el.hidden = !vals.split("|").includes(now()); };
     ctl.addEventListener("change", sync);
     sync();
   });
