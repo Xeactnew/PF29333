@@ -27,6 +27,9 @@ log = logging.getLogger("pf.card")
 API = "https://api.stripe.com/v1"
 CURRENCIES = {"£": "gbp", "$": "usd", "€": "eur"}
 GRACE = timedelta(days=1)          # a renewal a few hours late doesn't stop copying
+# Stripe's product tax category: software as a service, personal use. Stripe needs one on every product when the
+# account uses Managed Payments (Stripe sells on our behalf and handles VAT / sales tax), and uses it for Stripe Tax.
+TAX_CODE = "txcd_10103000"
 router = APIRouter()
 
 
@@ -154,7 +157,7 @@ def checkout_url(user: User, plan: Plan) -> str:
             "currency": CURRENCIES.get(plan.currency, "gbp"),
             "unit_amount": int(round(float(plan.monthly_price) * 100)),
             "recurring": {"interval": "month"},
-            "product_data": {"name": f"{config.SITE_NAME} {plan.name} (monthly)"}}}],
+            "product_data": {"name": f"{config.SITE_NAME} {plan.name} (monthly)", "tax_code": TAX_CODE}}}],
         "client_reference_id": str(user.id),
         "metadata": meta,
         "subscription_data": {"metadata": meta},
